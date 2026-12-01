@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ride Review</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
+      @media (max-width: 600px) { main { padding: 16px; } }
+      small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+      .muted { color: var(--muted); }
+      .hidden { display: none !important; }
+      .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; min-width: 0; }
+      .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+      .head h2 { margin: 2px 0 0; font-size: 24px; }
+      .head h2 span { font-size: 15px; font-weight: 400; color: var(--muted); }
+      .head-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      select, a.button {
+        font: inherit; font-weight: 600; color: var(--text); background: var(--panel-2); border: 1px solid var(--line);
+        border-radius: 10px; padding: 8px 12px; text-decoration: none;
+      }
+      .vs { font-weight: 700; font-size: 14px; padding: 8px 12px; border-radius: 10px; }
+      .vs.up { background: color-mix(in srgb, var(--good) 14%, var(--bg)); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--bg)); color: var(--good); }
+      .vs.down { background: color-mix(in srgb, var(--warn) 14%, var(--bg)); border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--bg)); color: var(--warn); }
+      .tabs { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+      .tabs button {
+        font: inherit; font-size: 13px; font-weight: 600; color: #c3cad5; background: var(--panel-2); border: 0;
+        border-radius: 99px; padding: 5px 12px; cursor: pointer;
+      }
+      .tabs button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+      .tabs .key { margin-left: auto; font-size: 13px; color: var(--muted); }
+      .chart { position: relative; background: var(--panel); border-radius: 16px; overflow: hidden; }
+      .chart svg { display: block; width: 100%; height: 250px; }
+      .axis { display: flex; justify-content: space-between; font-size: 12px; color: #6b7584; margin: 6px 0 16px; font-variant-numeric: tabular-nums; }
+      .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+      .body { display: flex; gap: 16px; align-items: flex-start; }
+      .left { flex: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+      .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      .stats b, .pair b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+      .stats b span { font-size: 14px; color: var(--muted); font-weight: 400; }
+      .zonebar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; margin: 10px 0; background: var(--panel-2); }
+      .zonekey { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: #c3cad5; }
+      .zonekey i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 4px; }
+      .pair { display: flex; gap: 12px; }
+      .pair > div { flex: 1; }
+      .pair b { color: var(--good); }
+      .note { flex: 1.4 !important; background: color-mix(in srgb, var(--climb) 12%, var(--bg)); border-color: color-mix(in srgb, var(--climb) 40%, var(--bg)); }
+      .note p { margin: 4px 0 0; font-weight: 600; font-size: 14px; }
+      .songs { width: 440px; flex: none; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+      th { text-align: right; color: #6b7584; font-size: 11px; letter-spacing: 0.06em; font-weight: 600; padding: 0 0 6px; }
+      th:nth-child(2) { text-align: left; }
+      td { padding: 3px 0; text-align: right; color: #c3cad5; white-space: nowrap; }
+      td:nth-child(2) { text-align: left; color: var(--text); max-width: 0; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 8px; }
+      td:first-child i { display: block; width: 6px; height: 18px; border-radius: 3px; }
+      td.ok { color: var(--good); }
+      td.off { color: var(--warn); }
+      th + th, td + td { padding-left: 10px; }
+      .empty { text-align: center; padding: 80px 20px; color: var(--muted); }
+      @media (max-width: 960px) {
+        .body { flex-direction: column; align-items: stretch; }
+        .songs { width: auto; }
+        .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .pair { flex-wrap: wrap; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Ride Review</h1>
+      <span>How your last rides went, song by song</span>
+      <nav><a href="/">Ride</a><a href="review.html" aria-current="page">Review</a><a href="library.html">Library</a></nav>
+    </header>
+    <main>
+      <div id="empty" class="empty hidden">
+        No rides to review yet. Connect the bike, ride a class, and it shows up here when you finish.
+      </div>
+      <div id="review" class="hidden">
+        <div class="head">
+          <div>
+            <small id="when"></small>
+            <h2 id="title"></h2>
+          </div>
+          <div class="head-right">
+            <span id="vs" class="vs hidden"></span>
+            <select id="pick" aria-label="Pick a ride"></select>
+            <a class="button" href="/">Ride again</a>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button data-metric="gear" aria-pressed="true">Gear</button>
+          <button data-metric="power" aria-pressed="false">Power</button>
+          <button data-metric="cadence" aria-pressed="false">Cadence</button>
+          <span id="key" class="key"></span>
+        </div>
+        <div class="chart"><svg id="chart" viewBox="0 0 1216 250" preserveAspectRatio="none" role="img" aria-label="Your ride against the targets"></svg></div>
+        <div id="legend" class="legend"></div>
+        <div id="axis" class="axis"></div>
+
+        <div class="body">
+          <div class="left">
+            <div id="stats" class="stats"></div>
+            <div class="card">
+              <small>Time in power zones</small>
+              <div id="zonebar" class="zonebar"></div>
+              <div id="zonekey" class="zonekey"></div>
+            </div>
+            <div class="pair">
+              <div class="card"><small>Gear on target</small><b id="gear-on">--</b></div>
+              <div class="card"><small>Cadence on target</small><b id="cad-on">--</b></div>
+              <div class="card note"><small>Coach note</small><p id="note"></p></div>
+            </div>
+          </div>
+          <div class="card songs">
+            <table>
+              <thead><tr><th></th><th>Song by song</th><th>Target</th><th>You</th><th>RPM</th><th>W</th></tr></thead>
+              <tbody id="songs"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="review.js"></script>
+  </body>
+</html>

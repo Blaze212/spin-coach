@@ -1,0 +1,71 @@
+# Spin Coach (prototype)
+
+Builds a spin class from a playlist, one segment per song, and speaks timed coaching cues over the music. The music is turned down while the coach talks.
+
+```bash
+npm start   # http://127.0.0.1:8888
+npm test
+```
+
+No dependencies. Plain ES modules in `public/`, served by `server.mjs`.
+
+## Modes
+
+- **Demo beat**: six fake songs and a synthetic kick drum at each song's target cadence. You don't need any accounts. Use 4x or 10x speed to hear a whole class quickly.
+- **Spotify**: plays your playlist in the browser through the Web Playback SDK.
+  1. Create an app at developer.spotify.com/dashboard and tick **Web API** and **Web Playback SDK**.
+  2. Add `http://127.0.0.1:8888/callback` as a redirect URI. Spotify no longer accepts `localhost`.
+  3. Put the client ID in a `.env` file (`cp .env.example .env`, then fill in `SPOTIFY_CLIENT_ID`) and restart `npm start`, or paste it into the page. You need Spotify Premium.
+  4. Only playlists you own or collaborate on are listed. Since the February 2026 API change, Spotify blocks reading the tracks of playlists you only follow.
+
+## Gears
+
+Built for a Keiser M3i (gears 1–24). You set a flat road gear, usually 8–12, and every target is counted from it: recovery is −1 to −3, sprints +2 to +4, hills +5 to +8, and steep climbs bump one gear at a time toward 24. The offsets live in `public/knowledge/activities.json`; `public/gears.js` turns them into real gears.
+
+## Bike
+
+**Connect Keiser** reads the M3i's Bluetooth broadcast (cadence, gear, power, heart rate) in Chrome on a laptop. You need Chrome's "Experimental Web Platform features" flag turned on (`chrome://flags`) so the page can read the broadcast. The page shows your numbers next to the targets. If your gear or cadence stays off target for 8 seconds, the coach says so ("You're in gear 13. Bump up to 15."): never in the first 12 seconds of a song, and at most once every 25 seconds. Chrome stops listening when its window loses focus, and on a Mac it sometimes stops after a few seconds anyway. So the page restarts listening whenever readings go quiet for 4 seconds or the window comes back into focus. Keep the Chrome window in front during a ride.
+
+The page remembers the last bike you picked and connects to it again by itself when the page loads, so you don't have to use the picker every time. **Use a different bike** forgets it and opens the picker. For Chrome to remember the bike after a restart, also turn on "Use the new permissions backend for Web Bluetooth" in `chrome://flags`. Without it you'll see the picker again after each restart. **Simulated bike** fakes a rider for testing without the bike. The byte layout follows Keiser's M Series Direct docs (dev.keiser.com/mseries/direct).
+
+## Ride screen
+
+Pressing Start hides the setup column so the ride screen fills the window. **Show setup** brings it back. From top to bottom:
+
+- A class bar with one block per song, colored by ride type (easy, flat/tempo, climb, intervals, sprint). Each block's height is the song's top gear.
+- The current song with its progress, what the coach just said, and the next cue with a countdown.
+- A countdown panel. In a Tabata it shows the work and rest timer. In a song where the coach calls gear changes (a staircase, for example), it counts down to the next change and shows the steps. Otherwise it shows the time left in the song.
+- A cadence dial with the target band, your gear next to the target gear, and a power gauge split into 7 zones based on your FTP.
+- Power and cadence for the last 5 minutes, plus heart rate and total work in kJ.
+
+The target gear comes from the cues. "Flat road plus six", "gear 16", "bump", "add two" and "drop three" all move it. Heads-ups that mention "next" are skipped. Set your FTP in the Bike card; it defaults to 200 W.
+
+## Review
+
+While the bike is connected, the ride saves one reading per second. When the last song ends, or when you press **Finish ride**, the ride is saved to this browser and the Review page opens. Review shows the whole class with your gear, power or cadence drawn over the targets, your totals, time in each power zone, how often you were on target, a coach note, and a song-by-song table. It also compares your total work with the last time you rode the same class. The last 10 rides are kept in localStorage.
+
+## Recorded voice (ElevenLabs)
+
+`npm run voice -- --list-voices` lists the voices on your account. `VOICE_ID=<id> npm run voice` records every cue in the saved rides once and saves the MP3s to `public/voice/`, with `manifest.json` mapping each line of text to its file. It only records lines it hasn't recorded yet, so re-running it is cheap. Both need `ELEVENLABS_API_KEY` set, either in your shell or in `.env`. The default model is `eleven_multilingual_v2`; set `MODEL=eleven_flash_v2_5` for about half the cost. The app plays a recording whenever one exists and falls back to the browser voice for anything else, such as live bike nudges.
+
+## Intervals
+
+A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, "restSec": 10, "rounds": 8 }`. The Ride page then shows a Work/Rest countdown with the round number, and beeps at each change plus a 3-2-1 before every work period.
+
+## Cues
+
+- **Templates** (default): a rule-based class plan built from your chosen style and intensity.
+- **AI**: tick "Write cues with AI" and paste an OpenRouter key. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, using JSON schema output. The key is stored in this browser's localStorage only.
+
+## Files
+
+- `public/ride.js`: the ride plan, templates, prompt, validation and cue timing. Pure functions, covered by `test/`.
+- `public/ai.js`: the OpenRouter call.
+- `public/spotify.js`: PKCE login, playlist reading and the Web Playback SDK player.
+- `public/coach.js`: speech, plus the demo and Spotify transports (start, pause, next, state, volume).
+- `public/app.js`: UI wiring and the 250 ms loop that fires cues.
+- `public/targets.js`: ride types, and the target gear at each moment of a song, read from the cues.
+- `public/metrics.js`: power zones, dial geometry and the ride summary used by Review.
+- `public/dials.js`: SVG for the dials, the 5-minute graph and the Review chart.
+- `public/history.js`: saving finished rides to localStorage.
+- `public/review.html` and `public/review.js`: the Review page.

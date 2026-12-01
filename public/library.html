@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spin Library</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 48px; }
+      @media (max-width: 600px) { main { padding: 16px; } }
+      .toolbar { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 18px; }
+      .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+      .base { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+      .base input {
+        font: inherit; width: 64px; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+        border-radius: 8px; padding: 6px 8px;
+      }
+      .tabs button, .chips button {
+        font: inherit;
+        font-weight: 600;
+        color: var(--muted);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 99px;
+        padding: 6px 14px;
+        cursor: pointer;
+      }
+      .tabs button[aria-selected="true"], .chips button[aria-pressed="true"] { color: var(--text); border-color: var(--accent); }
+      .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+      .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+      h2 { margin: 0 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+      h3 { margin: 0; font-size: 18px; }
+      .muted { color: var(--muted); }
+      .small { font-size: 13px; }
+      ol.principles { margin: 0; padding-left: 20px; }
+      ol.principles li { margin: 4px 0; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+      th, td { text-align: left; padding: 8px 10px; border-top: 1px solid var(--line); white-space: nowrap; }
+      th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; border-top: 0; }
+      td a { color: var(--text); }
+      .card-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+      .badge { font-size: 11px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; }
+      .chip { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: #111; white-space: nowrap; }
+      svg.profile { width: 100%; height: auto; display: block; margin: 12px 0 6px; }
+      .stats { display: flex; gap: 18px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+      .stats b { color: var(--text); }
+      details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 10px; }
+      ol.blocks { margin: 8px 0 0; padding: 0; list-style: none; font-size: 14px; }
+      ol.blocks li { display: grid; grid-template-columns: 52px 1fr auto; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); }
+      ol.blocks .t { color: var(--muted); font-variant-numeric: tabular-nums; }
+      .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+      @media (max-width: 400px) { .grid { grid-template-columns: 1fr; } }
+      .grid .panel { margin: 0; }
+      dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0; font-size: 13px; }
+      dt { color: var(--muted); }
+      dd { margin: 0; font-variant-numeric: tabular-nums; }
+      .cues { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+      .warn { margin-top: 8px; font-size: 13px; color: #ffcf7a; }
+      input[type="search"] {
+        font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+        border-radius: 8px; padding: 8px 10px; width: 100%; max-width: 320px; margin-bottom: 12px;
+      }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Spin Library</h1>
+      <span>What good 30–60 minute classes are made of</span>
+      <nav><a href="/">Ride</a><a href="review.html">Review</a><a href="library.html" aria-current="page">Library</a></nav>
+    </header>
+    <main>
+      <div class="toolbar">
+        <div class="tabs" role="tablist">
+          <button role="tab" data-tab="patterns" aria-selected="true">Class patterns</button>
+          <button role="tab" data-tab="activities" aria-selected="false">Activities</button>
+        </div>
+        <label class="base">Flat road gear <input id="base-gear" type="number" min="1" max="24" value="10" /></label>
+      </div>
+
+      <div id="tab-patterns">
+        <div class="panel">
+          <h2>Rules of thumb</h2>
+          <ol id="principles" class="principles"></ol>
+        </div>
+        <div class="panel">
+          <h2>Side by side</h2>
+          <div class="table-wrap"><table id="compare"></table></div>
+        </div>
+        <div class="chips" id="pattern-filters"></div>
+        <div id="legend" class="legend" style="margin-bottom: 12px"></div>
+        <div id="patterns"></div>
+      </div>
+
+      <div id="tab-activities" class="hidden">
+        <input id="search" type="search" placeholder="Search activities, e.g. get-ups" />
+        <div class="chips" id="activity-filters"></div>
+        <div id="activities" class="grid"></div>
+      </div>
+    </main>
+    <script type="module" src="library.js"></script>
+  </body>
+</html>

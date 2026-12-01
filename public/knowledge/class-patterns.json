@@ -1,0 +1,239 @@
+{
+  "principles": [
+    "Every gear is counted from your flat road gear (8–12 on a Keiser M3i). Recovery drops 1–3, sprints add 2–4, hills add 5–8, and steep climbs keep bumping toward 23–24.",
+    "Warm up for 5–8 minutes and cool down for 4–6. On a 30-minute class, that's a third of the time spent easy, and that's fine.",
+    "The class builds. The hardest effort lands between 60% and 85% of the way through, never right after the warm-up and never in the last song.",
+    "One song is one block. Most blocks are 3–5 minutes, so a 45-minute class is usually 10–12 songs.",
+    "The harder the effort, the longer the rest: all-out sprints need 2–3 times their length in easy spinning. Threshold work needs less.",
+    "Limit a 45-minute class to 3 or 4 hard sets. More than that and the later ones turn into fake efforts.",
+    "Pick one focus per class: climbing, speed, threshold or rhythm. Use the other types as contrast, not as a second main set.",
+    "Repeat the main set and make the second round heavier, longer or faster, so the rider feels the progression.",
+    "End with a finisher just before the cool down: a short, all-out block that the rider remembers.",
+    "Climbs use songs at half time (120–150 BPM ridden at 60–75 RPM). Flats and jumps match the beat (85–100 BPM). Sprints ignore the beat.",
+    "Rhythm moves (tap-backs, crunches, push-ups) are seasoning. Keep resistance on and keep them to a few minutes."
+  ],
+  "patterns": [
+    {
+      "id": "hill-day",
+      "name": "Hill Day",
+      "minutes": 45,
+      "focus": "climb",
+      "goal": "Leg strength and climbing endurance. Builds from rolling hills to repeats to one long summit.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 6, "rpe": 4 },
+        { "activity": "seated-flat", "min": 4, "rpe": 5 },
+        { "activity": "rolling-hills", "min": 5, "rpe": 7, "note": "Seated verses, standing choruses." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "hill-repeats", "min": 8, "rpe": 8, "note": "4 × 90 s up, 30 s easy back down." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "mountain-climb", "min": 12, "rpe": 9, "note": "Three songs, bump one gear each minute, attacks in the last song." },
+        { "activity": "easy-spin", "min": 1, "rpe": 3 },
+        { "activity": "cool-down", "min": 5, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "tabata-burner",
+      "name": "Tabata Burner",
+      "minutes": 30,
+      "focus": "speed",
+      "goal": "Short and brutal. Three 4-minute Tabata sets, each on a different movement.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 6, "rpe": 4 },
+        { "activity": "spin-ups", "min": 2, "rpe": 6 },
+        { "activity": "tabata", "min": 4, "rpe": 10, "note": "Seated sprints." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "tabata", "min": 4, "rpe": 10, "note": "Standing sprints on a heavy load." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "tabata", "min": 4, "rpe": 10, "note": "Alternate seated and standing rounds." },
+        { "activity": "cool-down", "min": 4, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "pyramid-intervals",
+      "name": "Pyramid Intervals",
+      "minutes": 45,
+      "focus": "speed",
+      "goal": "Two pyramids, the second on a heavier load, with countdown sprints as the finisher.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 7, "rpe": 4 },
+        { "activity": "cadence-ladder", "min": 4, "rpe": 6 },
+        { "activity": "easy-spin", "min": 1, "rpe": 3 },
+        { "activity": "pyramid", "min": 8, "rpe": 8, "note": "30-60-90-60-30 s with equal rest, seated." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "pyramid", "min": 8, "rpe": 9, "note": "Same pyramid, two gears heavier." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "countdown-sprints", "min": 4, "rpe": 9 },
+        { "activity": "cool-down", "min": 7, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "long-tempo",
+      "name": "Long Tempo",
+      "minutes": 60,
+      "focus": "threshold",
+      "goal": "Aerobic engine. Two long tempo blocks and an over-under set, with little drama and a lot of steady pressure.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 8, "rpe": 4 },
+        { "activity": "seated-flat", "min": 6, "rpe": 5 },
+        { "activity": "tempo", "min": 10, "rpe": 7 },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "tempo", "min": 10, "rpe": 7, "note": "Add a 20 s surge on each chorus." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "over-unders", "min": 8, "rpe": 8 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "seated-flat", "min": 4, "rpe": 6 },
+        { "activity": "cool-down", "min": 6, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "rhythm-ride",
+      "name": "Rhythm Ride",
+      "minutes": 30,
+      "focus": "rhythm",
+      "goal": "Party ride. Everything on the beat, lots of position changes, moderate effort.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 5, "rpe": 4 },
+        { "activity": "jumps", "min": 4, "rpe": 7, "note": "Eights, then fours." },
+        { "activity": "tap-backs", "min": 3, "rpe": 6, "note": "Mix in crunches on the second chorus." },
+        { "activity": "rolling-hills", "min": 4, "rpe": 7 },
+        { "activity": "push-ups", "min": 2, "rpe": 5 },
+        { "activity": "acceleration", "min": 3, "rpe": 8, "note": "Burst on every drop." },
+        { "activity": "hover", "min": 2, "rpe": 7 },
+        { "activity": "jumps", "min": 3, "rpe": 7, "note": "Fours, then twos." },
+        { "activity": "cool-down", "min": 4, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "mixed-terrain",
+      "name": "Mixed Terrain",
+      "minutes": 45,
+      "focus": "mixed",
+      "goal": "A different terrain every song: flats, climbs, speed, jumps, intervals, then a summit.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 6, "rpe": 4 },
+        { "activity": "seated-flat", "min": 4, "rpe": 5 },
+        { "activity": "seated-climb", "min": 4, "rpe": 7 },
+        { "activity": "standing-climb", "min": 3, "rpe": 8 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "spin-ups", "min": 3, "rpe": 7, "note": "Three 45 s builds." },
+        { "activity": "jumps", "min": 4, "rpe": 7 },
+        { "activity": "thirty-thirty", "min": 4, "rpe": 8 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "mountain-climb", "min": 8, "rpe": 9, "note": "Summit finish: the hardest song of the class." },
+        { "activity": "cool-down", "min": 5, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "race-day",
+      "name": "Race Day",
+      "minutes": 45,
+      "focus": "speed",
+      "goal": "A road race told as a story: roll out, a climb, the chase, sprint points, then the breakaway to the line.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 7, "rpe": 4 },
+        { "activity": "seated-flat", "min": 4, "rpe": 6, "note": "Roll out with the bunch." },
+        { "activity": "tempo", "min": 6, "rpe": 7, "note": "Ride in the group, surge on each chorus." },
+        { "activity": "seated-climb", "min": 4, "rpe": 7, "note": "Two attacks near the top." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3, "note": "Descent." },
+        { "activity": "time-trial", "min": 6, "rpe": 8, "note": "Chase back to the group." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "countdown-sprints", "min": 4, "rpe": 9, "note": "Intermediate sprint points." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "breakaway", "min": 2, "rpe": 10, "note": "Final kilometre." },
+        { "activity": "cool-down", "min": 6, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "heavy-legs",
+      "name": "Heavy Legs",
+      "minutes": 45,
+      "focus": "climb",
+      "goal": "Strength day. Low cadence, big resistance, controlled form, little sprinting.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 7, "rpe": 4 },
+        { "activity": "seated-climb", "min": 5, "rpe": 6 },
+        { "activity": "heavy-grind", "min": 3, "rpe": 8 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "resistance-ladder", "min": 6, "rpe": 8 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "standing-climb", "min": 3, "rpe": 8 },
+        { "activity": "heavy-grind", "min": 3, "rpe": 9 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "staircase-climb", "min": 6, "rpe": 9, "note": "2 × 2½ min staircases from flat +6, 1 min easy between." },
+        { "activity": "cool-down", "min": 6, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "recovery-spin",
+      "name": "Recovery Spin",
+      "minutes": 30,
+      "focus": "recovery",
+      "goal": "The day after a hard class. Nothing above conversational, with a little leg speed and a form check.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 6, "rpe": 3 },
+        { "activity": "seated-flat", "min": 8, "rpe": 5 },
+        { "activity": "spin-ups", "min": 2, "rpe": 5, "note": "Gentle, stay under 105 RPM." },
+        { "activity": "seated-flat", "min": 6, "rpe": 5 },
+        { "activity": "isolations", "min": 2, "rpe": 5, "note": "Form check, light load." },
+        { "activity": "cool-down", "min": 6, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "thirty-thirty-express",
+      "name": "30/30 Express",
+      "minutes": 30,
+      "focus": "speed",
+      "goal": "A lunch-break interval session: two sets of 30/30s and a 40/20 finisher.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 5, "rpe": 4 },
+        { "activity": "acceleration", "min": 2, "rpe": 7 },
+        { "activity": "thirty-thirty", "min": 5, "rpe": 8, "note": "Five rounds, seated." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "thirty-thirty", "min": 5, "rpe": 8, "note": "Five rounds, standing on a heavy load." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "forty-twenty", "min": 4, "rpe": 9, "note": "Four rounds, the finisher." },
+        { "activity": "cool-down", "min": 5, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "mountain-stage",
+      "name": "Mountain Stage",
+      "minutes": 60,
+      "focus": "climb",
+      "goal": "A Tour-style stage: an early climb, a valley, repeats, then a 12-minute summit finish.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 8, "rpe": 4 },
+        { "activity": "seated-flat", "min": 5, "rpe": 5 },
+        { "activity": "seated-climb", "min": 6, "rpe": 7, "note": "First climb, stay seated." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3, "note": "Descent." },
+        { "activity": "rolling-hills", "min": 5, "rpe": 7 },
+        { "activity": "seated-flat", "min": 4, "rpe": 6, "note": "Valley road." },
+        { "activity": "staircase-climb", "min": 8, "rpe": 9, "note": "3 staircases: bump every 10 s, drop three at the top, climb back. 1 min easy between." },
+        { "activity": "easy-spin", "min": 3, "rpe": 3 },
+        { "activity": "mountain-climb", "min": 12, "rpe": 9, "note": "Summit finish, attacks in the last 3 min." },
+        { "activity": "cool-down", "min": 6, "rpe": 2 }
+      ]
+    },
+    {
+      "id": "speed-work",
+      "name": "Speed Work",
+      "minutes": 45,
+      "focus": "speed",
+      "goal": "Leg speed and top-end power: builds, ladders, seated then standing sprints, a Tabata to finish.",
+      "blocks": [
+        { "activity": "warmup-build", "min": 7, "rpe": 4 },
+        { "activity": "spin-ups", "min": 3, "rpe": 6 },
+        { "activity": "cadence-ladder", "min": 5, "rpe": 7 },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "acceleration", "min": 4, "rpe": 8, "note": "8 × 10 s bursts, one every 30 s." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "seated-sprint", "min": 4, "rpe": 9, "note": "4 × 20 s with 40 s easy." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "standing-sprint", "min": 4, "rpe": 9, "note": "4 × 15 s with 45 s easy." },
+        { "activity": "easy-spin", "min": 2, "rpe": 3 },
+        { "activity": "tabata", "min": 4, "rpe": 10 },
+        { "activity": "cool-down", "min": 6, "rpe": 2 }
+      ]
+    }
+  ]
+}

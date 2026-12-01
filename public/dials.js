@@ -1,0 +1,100 @@
+import { ZONES, ZONE_MAX_PCT, arcPath, dialAngle, polar, windowPoints, zoneIndex } from "./metrics.js";
+import { rideType } from "./targets.js";
+
+export const CADENCE_RANGE = [40, 130];
+export const ZONE_COLORS = ["#5b6b7f", "#3f6fd8", "#1fa8a0", "#5fa845", "#e0a33a", "#d9662f", "#d93a5b"];
+
+function needle(deg) {
+  const [x, y] = polar(deg, 84);
+  return `<line x1="130" y1="130" x2="${x}" y2="${y}" stroke="#f2f4f7" stroke-width="5" stroke-linecap="round"/><circle cx="130" cy="130" r="9" fill="#f2f4f7"/>`;
+}
+
+export function cadenceDial(cadence, [lo, hi] = [0, 0]) {
+  const [min, max] = CADENCE_RANGE;
+  const parts = [`<path d="${arcPath(-135, 135)}" fill="none" stroke="#2b2f3a" stroke-width="20" stroke-linecap="round"/>`];
+  if (hi > lo) parts.push(`<path d="${arcPath(dialAngle(lo, min, max), dialAngle(hi, min, max))}" fill="none" stroke="#2e9e6b" stroke-opacity="0.6" stroke-width="20"/>`);
+  if (cadence != null) {
+    const a = dialAngle(cadence, min, max);
+    if (a > -135) parts.push(`<path d="${arcPath(-135, a)}" fill="none" stroke="#6e93f0" stroke-width="8" stroke-linecap="round"/>`);
+    parts.push(needle(a));
+  }
+  return parts.join("");
+}
+
+export function powerDial(power, ftp) {
+  const current = power == null ? -1 : zoneIndex(power, ftp);
+  const bounds = [...ZONES.map((z) => z.from), ZONE_MAX_PCT];
+  const arcs = ZONES.map((_, i) => {
+    const d = arcPath(dialAngle(bounds[i], 0, ZONE_MAX_PCT), dialAngle(bounds[i + 1], 0, ZONE_MAX_PCT));
+    return `<path d="${d}" fill="none" stroke="${ZONE_COLORS[i]}" stroke-opacity="${i === current ? 1 : 0.3}" stroke-width="20"/>`;
+  });
+  if (power != null) arcs.push(needle(dialAngle((power / ftp) * 100, 0, ZONE_MAX_PCT)));
+  return arcs.join("");
+}
+
+export function recentGraph(samples, nowT, ftp) {
+  const powerY = (p) => 150 - Math.min(1, p / (ftp * 2)) * 140;
+  const cadY = (c) => 150 - Math.min(1, Math.max(0, (c - 40) / 90)) * 140;
+  const power = windowPoints(samples, nowT, "p", powerY);
+  const cadence = windowPoints(samples, nowT, "c", cadY);
+  const line = (pts, color, w) => `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  const area = (pts) => `<polygon points="${pts.split(" ")[0].split(",")[0]},150 ${pts} ${pts.split(" ").at(-1).split(",")[0]},150" fill="#e0a33a" fill-opacity="0.16"/>`;
+  const ftpLine = `<line x1="0" x2="880" y1="${powerY(ftp).toFixed(1)}" y2="${powerY(ftp).toFixed(1)}" stroke="#2b2f3a" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`;
+  return ftpLine + power.map(area).join("") + power.map((p) => line(p, "#ebc274", 2.5)).join("") + cadence.map((c) => line(c, "#8fa9f2", 2)).join("");
+}
+
+const CHART_W = 1216;
+const CHART_H = 250;
+const GAP_MS = 5000;
+const TYPE_VAR = (track) => `var(--${rideType(track)})`;
+
+export function tracePath(samples, key, x, y) {
+  let d = "";
+  let prev = null;
+  for (const s of samples) {
+    if (s[key] == null) {
+      prev = null;
+      continue;
+    }
+    d += `${prev && s.t - prev.t <= GAP_MS ? "L" : "M"}${x(s.t).toFixed(1)} ${y(s[key]).toFixed(1)} `;
+    prev = s;
+  }
+  return d.trim();
+}
+
+export function reviewChart(record, metric) {
+  const total = record.tracks.reduce((sum, t) => sum + t.durationMs, 0) || 1;
+  const x = (t) => (t / total) * CHART_W;
+  const starts = record.tracks.map((_, i) => record.tracks.slice(0, i).reduce((sum, t) => sum + t.durationMs, 0));
+  const scales = {
+    gear: (g) => CHART_H - (g / 24) * (CHART_H - 20),
+    power: (p) => CHART_H - Math.min(1, p / (record.ftp * 2)) * (CHART_H - 20),
+    cadence: (c) => CHART_H - Math.min(1, Math.max(0, (c - 40) / 90)) * (CHART_H - 20),
+  };
+  const y = scales[metric];
+  const key = { gear: "g", power: "p", cadence: "c" }[metric];
+  const shapes = [];
+  record.tracks.forEach((t, i) => {
+    const x0 = x(starts[i]);
+    const w = x(t.durationMs);
+    const color = TYPE_VAR(t);
+    if (metric === "gear") {
+      t.steps.forEach((s, j) => {
+        const end = t.steps[j + 1]?.atSec ?? t.durationMs / 1000;
+        const sx = x0 + x(s.atSec * 1000);
+        const sw = Math.max(1, x((end - s.atSec) * 1000) - 1.5);
+        shapes.push(`<rect x="${sx.toFixed(1)}" y="${y(s.gear).toFixed(1)}" width="${sw.toFixed(1)}" height="${(CHART_H - y(s.gear)).toFixed(1)}" rx="2" style="fill:${color}" fill-opacity="0.8"/>`);
+      });
+    } else if (metric === "cadence") {
+      const [lo, hi] = t.cadence;
+      shapes.push(`<rect x="${x0.toFixed(1)}" y="${y(hi).toFixed(1)}" width="${Math.max(1, w - 1.5).toFixed(1)}" height="${(y(lo) - y(hi)).toFixed(1)}" rx="2" style="fill:${color}" fill-opacity="0.55"/>`);
+    } else {
+      shapes.push(`<rect x="${x0.toFixed(1)}" y="0" width="${Math.max(1, w - 1.5).toFixed(1)}" height="${CHART_H}" style="fill:${color}" fill-opacity="0.18"/>`);
+    }
+  });
+  const guide = metric === "gear" ? y(record.baseGear) : metric === "power" ? y(record.ftp) : null;
+  if (guide != null) shapes.push(`<line x1="0" x2="${CHART_W}" y1="${guide.toFixed(1)}" y2="${guide.toFixed(1)}" stroke="#3a4250" stroke-dasharray="5 5"/>`);
+  const d = tracePath(record.samples, key, x, y);
+  if (d) shapes.push(`<path d="${d}" fill="none" stroke="#f2f4f7" stroke-width="2.5" stroke-linejoin="round"/>`);
+  return shapes.join("");
+}

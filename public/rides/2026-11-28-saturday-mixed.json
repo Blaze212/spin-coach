@@ -1,0 +1,604 @@
+{
+  "title": "Saturday Mixed Terrain",
+  "summary": "14 songs from your library, 50 min: warm-up, spin-ups, jumps, rolling hills, tempo surges, tap-backs, a staircase, countdown sprints, Tabata, a summit and a breakaway.",
+  "tracks": [
+    {
+      "uri": "spotify:track:1rqqCSm0Qe4I9rUvWncaom",
+      "name": "High Hopes",
+      "artist": "Panic! At The Disco",
+      "durationMs": 190946,
+      "phase": "warmup",
+      "label": "Progressive warm-up",
+      "cadenceMin": 80,
+      "cadenceMax": 90,
+      "gearOffsetMin": -4,
+      "gearOffsetMax": 0,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Welcome in. Fifty minutes, lots of terrain. Start light, flat road minus four, and ride with the beat."
+        },
+        {
+          "atSec": 45,
+          "text": "Add one gear. Easy legs, let the heart rate come up on its own."
+        },
+        {
+          "atSec": 90,
+          "text": "Add one more. You should still be able to chat."
+        },
+        {
+          "atSec": 135,
+          "text": "Find your flat road now. Steady, comfortable, the gear you could hold all day."
+        },
+        {
+          "atSec": 175,
+          "text": "Next up, a flat road with a couple of spin-ups."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:1FMm3wG5WOhi7js35KR7Ea",
+      "name": "You're Gonna Go Far, Kid",
+      "artist": "The Offspring",
+      "durationMs": 177826,
+      "phase": "endurance",
+      "label": "Seated flat + spin-ups",
+      "cadenceMin": 85,
+      "cadenceMax": 100,
+      "gearOffsetMin": 0,
+      "gearOffsetMax": 1,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Seated flat. Flat road, smooth circles, ride the beat."
+        },
+        {
+          "atSec": 40,
+          "text": "Spin-up. Same gear, lift the legs for twenty seconds. If you bounce, ease off a touch."
+        },
+        {
+          "atSec": 62,
+          "text": "Settle back to the beat."
+        },
+        {
+          "atSec": 100,
+          "text": "Second spin-up. Faster than the first."
+        },
+        {
+          "atSec": 122,
+          "text": "And settle. Relax the grip."
+        },
+        {
+          "atSec": 162,
+          "text": "Next song, jumps. Add three gears when it starts."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:3wr2d7pc6n1uKXOXZCX8LT",
+      "name": "Basket Case",
+      "artist": "Green Day",
+      "durationMs": 181533,
+      "phase": "endurance",
+      "label": "Jumps",
+      "cadenceMin": 80,
+      "cadenceMax": 90,
+      "gearOffsetMin": 3,
+      "gearOffsetMax": 5,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road plus three. Jumps on eights: up for eight, down for eight. Go."
+        },
+        {
+          "atSec": 45,
+          "text": "Smooth transitions. Soft landing in the saddle."
+        },
+        {
+          "atSec": 80,
+          "text": "Fours now. Up for four, down for four."
+        },
+        {
+          "atSec": 120,
+          "text": "Twos! Quick and controlled."
+        },
+        {
+          "atSec": 150,
+          "text": "Sit down and hold the gear."
+        },
+        {
+          "atSec": 166,
+          "text": "Next, rolling hills. Add two more."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:003vvx7Niy0yvhvHt4a68B",
+      "name": "Mr. Brightside",
+      "artist": "The Killers",
+      "durationMs": 222973,
+      "phase": "climb",
+      "label": "Rolling hills",
+      "cadenceMin": 65,
+      "cadenceMax": 80,
+      "gearOffsetMin": 5,
+      "gearOffsetMax": 8,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Rolling hills. Flat road plus five, seated, pedal on the half beat."
+        },
+        {
+          "atSec": 45,
+          "text": "Bump one and stand. Hips over the pedals."
+        },
+        {
+          "atSec": 75,
+          "text": "Sit, keep the gear on."
+        },
+        {
+          "atSec": 120,
+          "text": "Bump one and stand again."
+        },
+        {
+          "atSec": 150,
+          "text": "Sit. Quiet upper body."
+        },
+        {
+          "atSec": 165,
+          "text": "Last bump. Stand and stay up to the end."
+        },
+        {
+          "atSec": 207,
+          "text": "Recovery next. Take it all off."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:6ORqU0bHbVCRjXm9AjyHyZ",
+      "name": "Good Riddance (Time of Your Life)",
+      "artist": "Green Day",
+      "durationMs": 153466,
+      "phase": "recovery",
+      "label": "Recovery",
+      "cadenceMin": 75,
+      "cadenceMax": 90,
+      "gearOffsetMin": -3,
+      "gearOffsetMax": -1,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road minus three. Grab some water and breathe it down."
+        },
+        {
+          "atSec": 60,
+          "text": "Shoulders down, long breaths. This rest is part of the work."
+        },
+        {
+          "atSec": 138,
+          "text": "Next, tempo. Back to flat road plus two."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:7GonnnalI2s19OCQO1J7Tf",
+      "name": "Kickstart My Heart",
+      "artist": "Mötley Crüe",
+      "durationMs": 282653,
+      "phase": "endurance",
+      "label": "Tempo + surges",
+      "cadenceMin": 85,
+      "cadenceMax": 100,
+      "gearOffsetMin": 1,
+      "gearOffsetMax": 3,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Tempo. Flat road plus two. Comfortably hard: a few words, not a sentence."
+        },
+        {
+          "atSec": 60,
+          "text": "Surge! Twenty seconds, lift the cadence."
+        },
+        {
+          "atSec": 82,
+          "text": "Back to tempo, not to rest."
+        },
+        {
+          "atSec": 135,
+          "text": "Surge on this chorus."
+        },
+        {
+          "atSec": 157,
+          "text": "Settle. Same gear."
+        },
+        {
+          "atSec": 210,
+          "text": "Last surge. Take it to the end of the chorus."
+        },
+        {
+          "atSec": 232,
+          "text": "Hold tempo. Even effort."
+        },
+        {
+          "atSec": 267,
+          "text": "Next, a rhythm song. Tap-backs."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:6SpLc7EXZIPpy0sVko0aoU",
+      "name": "Misery Business",
+      "artist": "Paramore",
+      "durationMs": 211520,
+      "phase": "endurance",
+      "label": "Tap-backs + hover",
+      "cadenceMin": 80,
+      "cadenceMax": 90,
+      "gearOffsetMin": 2,
+      "gearOffsetMax": 4,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road plus three. Stand up. Tap-backs on the beat, hips back."
+        },
+        {
+          "atSec": 50,
+          "text": "Core tight, chest proud. Doubles now."
+        },
+        {
+          "atSec": 80,
+          "text": "Hover. Hips back over the saddle, stay just off it."
+        },
+        {
+          "atSec": 110,
+          "text": "Crunches. Right, left, right, left, on the beat."
+        },
+        {
+          "atSec": 150,
+          "text": "Back to tap-backs."
+        },
+        {
+          "atSec": 196,
+          "text": "Sit. The big climb is next."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:57bgtoPSgt236HzfBOd8kj",
+      "name": "Thunderstruck",
+      "artist": "AC/DC",
+      "durationMs": 292333,
+      "phase": "climb",
+      "label": "Staircase climb",
+      "cadenceMin": 55,
+      "cadenceMax": 75,
+      "gearOffsetMin": 6,
+      "gearOffsetMax": 14,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Staircase. Flat road plus six. Bump one every time I call it. If you drop under fifty, hold your gear."
+        },
+        {
+          "atSec": 30,
+          "text": "Bump."
+        },
+        {
+          "atSec": 45,
+          "text": "Bump."
+        },
+        {
+          "atSec": 60,
+          "text": "Bump. Stand when you need to."
+        },
+        {
+          "atSec": 75,
+          "text": "Bump."
+        },
+        {
+          "atSec": 90,
+          "text": "Bump."
+        },
+        {
+          "atSec": 105,
+          "text": "Bump. That's plus twelve."
+        },
+        {
+          "atSec": 120,
+          "text": "Bump."
+        },
+        {
+          "atSec": 135,
+          "text": "Bump. Plus fourteen, the top step."
+        },
+        {
+          "atSec": 150,
+          "text": "Drop three. Breathe."
+        },
+        {
+          "atSec": 165,
+          "text": "Bump."
+        },
+        {
+          "atSec": 180,
+          "text": "Bump."
+        },
+        {
+          "atSec": 195,
+          "text": "Bump. Back at the top. Stand and drive it."
+        },
+        {
+          "atSec": 225,
+          "text": "Hold it. Every stroke counts."
+        },
+        {
+          "atSec": 260,
+          "text": "Sit and hold. Thirty seconds."
+        },
+        {
+          "atSec": 277,
+          "text": "Sprints next. Drop to flat road plus three."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:0Puj4YlTm6xNzDDADXHMI9",
+      "name": "Sabotage",
+      "artist": "Beastie Boys",
+      "durationMs": 178440,
+      "phase": "sprint",
+      "label": "Countdown sprints",
+      "cadenceMin": 100,
+      "cadenceMax": 120,
+      "gearOffsetMin": 2,
+      "gearOffsetMax": 4,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road plus three. Countdown sprints: thirty, twenty, ten."
+        },
+        {
+          "atSec": 20,
+          "text": "Thirty seconds. Go!"
+        },
+        {
+          "atSec": 50,
+          "text": "Easy. Spin it out."
+        },
+        {
+          "atSec": 80,
+          "text": "Twenty. Harder than the last. Go!"
+        },
+        {
+          "atSec": 100,
+          "text": "Easy."
+        },
+        {
+          "atSec": 130,
+          "text": "Ten seconds. Everything!"
+        },
+        {
+          "atSec": 142,
+          "text": "Done. Spin it out."
+        },
+        {
+          "atSec": 163,
+          "text": "Recovery next."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:6eXCQunHlM0kp9abBDTOQI",
+      "name": "Swing Life Away",
+      "artist": "Rise Against",
+      "durationMs": 200066,
+      "phase": "recovery",
+      "label": "Recovery",
+      "cadenceMin": 75,
+      "cadenceMax": 85,
+      "gearOffsetMin": -3,
+      "gearOffsetMax": -1,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road minus three. Water. Long, easy breaths."
+        },
+        {
+          "atSec": 80,
+          "text": "Roll the shoulders. Loosen the grip."
+        },
+        {
+          "atSec": 150,
+          "text": "Tabata is coming. Eight rounds, twenty on, ten off."
+        },
+        {
+          "atSec": 185,
+          "text": "Get ready. Flat road plus three when the song starts."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:22skzmqfdWrjJylampe0kt",
+      "name": "Can't Hold Us (feat. Ray Dalton)",
+      "artist": "Macklemore, Ryan Lewis, Macklemore & Ryan Lewis, Ray Dalton",
+      "durationMs": 258431,
+      "phase": "sprint",
+      "label": "Tabata",
+      "cadenceMin": 95,
+      "cadenceMax": 120,
+      "gearOffsetMin": 2,
+      "gearOffsetMax": 4,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road plus three. Watch the timer on screen: twenty seconds hard, ten easy, eight rounds."
+        },
+        {
+          "atSec": 15,
+          "text": "Round one. Go!"
+        },
+        {
+          "atSec": 45,
+          "text": "Round two. Go!"
+        },
+        {
+          "atSec": 75,
+          "text": "Round three. Go!"
+        },
+        {
+          "atSec": 105,
+          "text": "Round four. Halfway. Go!"
+        },
+        {
+          "atSec": 135,
+          "text": "Round five. Hold the number. Go!"
+        },
+        {
+          "atSec": 165,
+          "text": "Round six. Go!"
+        },
+        {
+          "atSec": 195,
+          "text": "Round seven. Go!"
+        },
+        {
+          "atSec": 225,
+          "text": "Last round. Everything!"
+        },
+        {
+          "atSec": 245,
+          "text": "Done. Easy legs."
+        }
+      ],
+      "intervals": {
+        "startSec": 15,
+        "workSec": 20,
+        "restSec": 10,
+        "rounds": 8
+      }
+    },
+    {
+      "uri": "spotify:track:1oF75Qbv8UvOBm1imUAE51",
+      "name": "Don't You Worry Child (Radio Edit) [feat. John Martin]",
+      "artist": "Swedish House Mafia",
+      "durationMs": 212862,
+      "phase": "climb",
+      "label": "Mountain climb + attacks",
+      "cadenceMin": 60,
+      "cadenceMax": 75,
+      "gearOffsetMin": 5,
+      "gearOffsetMax": 12,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Easy legs, recover until the build. Then we climb."
+        },
+        {
+          "atSec": 40,
+          "text": "Here's the mountain. Flat road plus five, seated."
+        },
+        {
+          "atSec": 70,
+          "text": "Bump one."
+        },
+        {
+          "atSec": 90,
+          "text": "Bump one. Hips back, heavy legs."
+        },
+        {
+          "atSec": 110,
+          "text": "Bump."
+        },
+        {
+          "atSec": 130,
+          "text": "Attack! Stand and lift the legs."
+        },
+        {
+          "atSec": 145,
+          "text": "Sit. Same gear."
+        },
+        {
+          "atSec": 165,
+          "text": "Bump and stand for the summit."
+        },
+        {
+          "atSec": 180,
+          "text": "Attack! Over the top!"
+        },
+        {
+          "atSec": 197,
+          "text": "Breakaway next. Drop to flat road plus three."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:45zvStEMsXp8z45OQRhWFJ",
+      "name": "American Idiot",
+      "artist": "Green Day",
+      "durationMs": 174320,
+      "phase": "sprint",
+      "label": "Breakaway",
+      "cadenceMin": 95,
+      "cadenceMax": 115,
+      "gearOffsetMin": 2,
+      "gearOffsetMax": 4,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Flat road plus three. Ride with the pack, ride the beat."
+        },
+        {
+          "atSec": 40,
+          "text": "Breakaway! Stand and go."
+        },
+        {
+          "atSec": 60,
+          "text": "Sit and hold it. They're chasing."
+        },
+        {
+          "atSec": 85,
+          "text": "Line's coming. Don't look back!"
+        },
+        {
+          "atSec": 110,
+          "text": "Done! Spin it out."
+        },
+        {
+          "atSec": 159,
+          "text": "Cool down next."
+        }
+      ]
+    },
+    {
+      "uri": "spotify:track:3479kk78dx3GFt048Udq54",
+      "name": "Wake Me up When September Ends",
+      "artist": "Green Day",
+      "durationMs": 285653,
+      "phase": "cooldown",
+      "label": "Cool down",
+      "cadenceMin": 70,
+      "cadenceMax": 80,
+      "gearOffsetMin": -6,
+      "gearOffsetMax": -2,
+      "cues": [
+        {
+          "atSec": 2,
+          "text": "Take most of it off. Flat road minus five. Let the heart rate come down."
+        },
+        {
+          "atSec": 60,
+          "text": "Long, easy breaths. Roll the shoulders back."
+        },
+        {
+          "atSec": 150,
+          "text": "You did lots of terrain today: jumps, hills, a staircase, sprints, a Tabata and a summit."
+        },
+        {
+          "atSec": 240,
+          "text": "Last minute. Great ride. Stretch when you get off."
+        }
+      ]
+    }
+  ]
+}

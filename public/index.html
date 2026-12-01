@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spin Coach</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      main {
+        display: grid;
+        grid-template-columns: minmax(300px, 380px) 1fr;
+        gap: 20px;
+        padding: 20px 24px 40px;
+        max-width: 1280px;
+        margin: 0 auto;
+      }
+      main > div { min-width: 0; }
+      @media (max-width: 860px) {
+        main { grid-template-columns: 1fr; padding: 16px; }
+      }
+      section {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 16px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--muted);
+      }
+      label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+      input, select, button {
+        font: inherit;
+        color: var(--text);
+        background: var(--panel-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 8px 10px;
+        width: 100%;
+      }
+      input[type="range"] { padding: 0; }
+      input[type="radio"], input[type="checkbox"] { width: auto; }
+      .row { display: flex; gap: 8px; align-items: center; }
+      .row > * { flex: 1; }
+      .radio { display: flex; gap: 16px; }
+      .radio label { display: flex; gap: 6px; align-items: center; color: var(--text); margin: 0; }
+      button { cursor: pointer; font-weight: 600; }
+      button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      .hint { font-size: 12px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+      code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+      .error { color: #ff8b7a; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+      .hidden { display: none !important; }
+
+      .ride-screen small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
+      .rs-clock { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+      .rs-clock b { font-size: 26px; font-variant-numeric: tabular-nums; }
+      .classbar { position: relative; }
+      .strip { display: flex; gap: 3px; height: 36px; align-items: flex-end; }
+      .strip div { border-radius: 4px; min-width: 2px; }
+      .strip div.done { opacity: 0.55; }
+      .strip div.current { box-shadow: 0 0 0 2px var(--text); }
+      .playhead { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1px; background: var(--text); border-radius: 2px; }
+      .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--muted); margin-top: 8px; }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+      .rs-row { display: flex; gap: 14px; margin-top: 14px; }
+      .card { background: var(--panel-2); border-radius: 14px; padding: 14px 18px; min-width: 0; }
+      .coach { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+      .coach-top { display: flex; align-items: center; gap: 12px; }
+      .coach-top .chip { background: var(--type, var(--line)); }
+      .track { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .times { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+      .bar div { height: 100%; width: 0; background: var(--type, var(--accent)); transition: width 0.25s linear; }
+      .say { font-size: 24px; font-weight: 600; line-height: 1.3; min-height: 62px; border-left: 3px solid transparent; padding-left: 12px; }
+      .say.speaking { border-left-color: var(--type, var(--accent)); }
+      .upcoming { background: var(--bg); border-radius: 10px; padding: 10px 14px; color: #c3cad5; font-size: 15px; }
+      .upcoming:empty { display: none; }
+      .upcoming b { font-size: 20px; color: var(--text); margin: 0 8px; font-variant-numeric: tabular-nums; }
+      .countdown {
+        width: 280px; flex: none; display: flex; flex-direction: column; gap: 6px; justify-content: center;
+        background: color-mix(in srgb, var(--type, var(--line)) 14%, var(--bg));
+        border: 1px solid color-mix(in srgb, var(--type, var(--line)) 45%, var(--bg));
+      }
+      .countdown b { font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; }
+      .countdown.rest b { color: var(--easy); }
+      .cd-sub { font-weight: 600; }
+      .cd-dots { display: flex; gap: 6px; }
+      .cd-dots span { flex: 1; height: 8px; border-radius: 4px; background: var(--line); }
+      .cd-dots span.done { background: var(--type); }
+      .cd-dots span.now { background: color-mix(in srgb, var(--type) 45%, white); }
+      .dial-card { flex: 1; display: flex; align-items: center; gap: 12px; }
+      .dial { width: 150px; height: 134px; flex: none; }
+      .readout { display: flex; flex-direction: column; gap: 2px; }
+      .readout b { font-size: 48px; line-height: 1; font-variant-numeric: tabular-nums; }
+      .gear-card { width: 220px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+      .gear-card b { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+      .gear-card b { white-space: nowrap; }
+      #gear-target.range { font-size: 28px; }
+      #gear-target { color: var(--type, var(--text)); }
+      .muted { color: var(--muted); font-size: 13px; }
+      .state { font-weight: 600; font-size: 14px; }
+      .state.ok { color: var(--good); }
+      .state.off { color: var(--warn); }
+      .ride-screen.stale .readout b, .ride-screen.stale #gear { color: var(--muted); }
+      .graph-card { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+      .graph-legend { display: flex; gap: 16px; font-size: 12px; align-items: baseline; }
+      .graph-legend .pw { color: var(--power-line); }
+      .graph-legend .cd { color: var(--cadence-line); }
+      #graph { width: 100%; height: 140px; }
+      .tiles { width: 200px; display: flex; flex-direction: column; gap: 10px; }
+      .tiles .card { flex: 1; }
+      .tiles b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
+      .controls { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 16px; }
+      body.riding main { grid-template-columns: 1fr; }
+      body.riding main > div:first-child { display: none; }
+      @media (max-width: 860px) {
+        .rs-row { flex-wrap: wrap; }
+        .countdown, .gear-card, .tiles, .dial-card { width: auto; flex: 1 1 100%; }
+        .controls { grid-template-columns: repeat(3, 1fr); }
+      }
+
+      ol.timeline { list-style: none; margin: 0; padding: 0; }
+      ol.timeline li { border-top: 1px solid var(--line); padding: 10px 2px; }
+      ol.timeline li.current { background: color-mix(in srgb, var(--type, var(--accent)) 12%, transparent); }
+      ol.timeline summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; list-style: none; }
+      @media (max-width: 520px) { ol.timeline .tmeta { flex-basis: 100%; } .now .metric small { white-space: nowrap; } }
+      ol.timeline summary::-webkit-details-marker { display: none; }
+      .chip { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; color: #111; white-space: nowrap; }
+      .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .tmeta { color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      ol.timeline ul { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+      ol.timeline ul li { border: 0; padding: 2px 0; }
+      ol.timeline ul li.fired { text-decoration: line-through; opacity: 0.6; }
+      .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+      .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Spin Coach</h1>
+      <span>AI ride builder that talks over your playlist</span>
+      <nav><a href="/" aria-current="page">Ride</a><a href="review.html">Review</a><a href="library.html">Library</a></nav>
+    </header>
+    <main>
+      <div>
+        <section>
+          <h2>1. Music</h2>
+          <div class="radio">
+            <label><input type="radio" name="source" value="demo" checked /> Demo beat</label>
+            <label><input type="radio" name="source" value="spotify" /> Spotify</label>
+          </div>
+          <div id="demo-opts">
+            <label for="speed">Demo speed</label>
+            <select id="speed">
+              <option value="1">1x (real time)</option>
+              <option value="4">4x</option>
+              <option value="10">10x</option>
+            </select>
+            <div class="hint">A synthetic kick drum at each song's target cadence, so you can hear the ducking without Spotify.</div>
+          </div>
+          <div id="spotify-opts" class="hidden">
+            <label for="client-id">Spotify app client ID</label>
+            <input id="client-id" autocomplete="off" placeholder="from developer.spotify.com/dashboard" />
+            <div id="client-id-source" class="hint hidden">Set by <code>SPOTIFY_CLIENT_ID</code> in <code>.env</code>.</div>
+            <div class="hint">Add <code id="redirect"></code> as a redirect URI in the app settings. Needs Spotify Premium.</div>
+            <div class="row" style="margin-top: 10px">
+              <button id="connect">Connect Spotify</button>
+              <button id="disconnect" class="hidden">Disconnect</button>
+            </div>
+            <div id="who" class="hint"></div>
+            <label for="playlist">Playlist (ones you own or collaborate on)</label>
+            <select id="playlist" disabled><option value="">Connect first</option></select>
+            <button id="export-library" disabled style="margin-top: 10px">Export my library</button>
+            <div id="library-status" class="hint">Saves your Liked Songs and playlists as a file Claude can read to curate a ride.</div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Bike</h2>
+          <div class="row">
+            <button id="bike-connect">Connect Keiser</button>
+            <button id="bike-sim">Simulated bike</button>
+          </div>
+          <div class="row" style="margin-top: 8px">
+            <button id="bike-disconnect" class="hidden">Disconnect bike</button>
+            <button id="bike-other" class="hidden">Use a different bike</button>
+          </div>
+          <div id="bike-status" class="hint">Chrome on a laptop. Turn the console on by pedalling, then connect.</div>
+          <label><input type="checkbox" id="nudges" checked /> Coach me when I'm off target</label>
+          <label for="ftp">FTP in watts</label>
+          <input id="ftp" type="number" min="50" max="600" value="200" />
+          <div class="hint">Your one-hour best power. It sets the seven power zones on the gauge and the review.</div>
+          <div id="bike-error" class="error"></div>
+        </section>
+
+        <section>
+          <h2>2. Ride</h2>
+          <label for="saved-ride">Ride a saved class</label>
+          <div class="row">
+            <select id="saved-ride" disabled><option value="">Loading…</option></select>
+            <button id="load-ride" disabled style="flex: none; width: auto">Load</button>
+          </div>
+          <div class="hint">Classes Claude curated for you. Or build one below.</div>
+          <div class="row">
+            <div>
+              <label for="style">Style</label>
+              <select id="style">
+                <option value="mixed">Mixed</option>
+                <option value="hills">Hills</option>
+                <option value="intervals">Intervals</option>
+                <option value="endurance">Endurance</option>
+              </select>
+            </div>
+            <div>
+              <label for="intensity">Intensity</label>
+              <select id="intensity">
+                <option value="1">Easy</option>
+                <option value="2" selected>Moderate</option>
+                <option value="3">Hard</option>
+              </select>
+            </div>
+          </div>
+          <label for="base-gear">Flat road gear (Keiser M3i, 1–24)</label>
+          <input id="base-gear" type="number" min="1" max="24" value="10" />
+          <div class="hint">Usually 8–12. Every cue is counted up or down from this.</div>
+          <label for="notes">Notes for the coach (optional)</label>
+          <input id="notes" placeholder="e.g. knee is tender, keep climbs seated" />
+          <label><input type="checkbox" id="use-ai" /> Write cues with AI (OpenRouter)</label>
+          <div id="ai-opts" class="hidden">
+            <label for="or-key">OpenRouter API key</label>
+            <input id="or-key" type="password" autocomplete="off" placeholder="sk-or-..." />
+            <label for="model">Model</label>
+            <input id="model" value="openai/gpt-5.4-mini" />
+            <div class="hint">Stored in this browser only. Without AI, cues come from built-in templates.</div>
+          </div>
+          <button id="generate" class="primary" style="margin-top: 14px">Build ride</button>
+          <div id="gen-error" class="error"></div>
+        </section>
+
+        <section>
+          <h2>3. Coach voice</h2>
+          <label><input type="checkbox" id="use-recorded" checked /> Use recorded ElevenLabs coach</label>
+          <div id="recorded-status" class="hint"></div>
+          <label for="voice">Browser voice (fallback)</label>
+          <select id="voice"></select>
+          <label for="duck">Music volume while coach talks: <span id="duck-val">25%</span></label>
+          <input id="duck" type="range" min="0" max="100" value="25" />
+          <label for="volume">Music volume: <span id="volume-val">80%</span></label>
+          <input id="volume" type="range" min="0" max="100" value="80" />
+        </section>
+      </div>
+
+      <div>
+        <section id="ride-screen" class="ride-screen">
+          <div class="row" style="justify-content: space-between; flex: none">
+            <h2 id="ride-title" style="flex: none; margin: 0">No ride yet</h2>
+            <span id="ride-source" class="badge hidden" style="flex: none"></span>
+          </div>
+          <div id="ride-summary" class="hint" style="margin-bottom: 14px"></div>
+          <div class="rs-clock"><small>Ride</small> <b id="ride-time">0:00</b> <small id="ride-total">of 0:00</small></div>
+          <div class="classbar"><div id="strip" class="strip"></div><div id="playhead" class="playhead hidden"></div></div>
+          <div id="legend" class="legend"></div>
+
+          <div class="rs-row">
+            <div class="card coach">
+              <div class="coach-top">
+                <span id="phase" class="chip">Ready</span>
+                <span id="track" class="track">Build a ride, then press Start.</span>
+                <span id="track-time" class="times"></span>
+              </div>
+              <div class="bar"><div id="track-bar"></div></div>
+              <div id="say" class="say">&nbsp;</div>
+              <div id="upcoming" class="upcoming"></div>
+            </div>
+            <div id="countdown" class="card countdown">
+              <small id="cd-label">Countdown</small>
+              <b id="cd-big">--</b>
+              <span id="cd-sub" class="cd-sub"></span>
+              <div id="cd-dots" class="cd-dots"></div>
+              <small id="cd-foot"></small>
+            </div>
+          </div>
+
+          <div class="rs-row">
+            <div class="card dial-card">
+              <svg id="cad-dial" class="dial" viewBox="0 10 260 232" role="img" aria-label="Cadence dial"></svg>
+              <div class="readout">
+                <small>Cadence</small>
+                <b id="cadence">--</b>
+                <span id="cad-target" class="muted">rpm</span>
+                <span id="cad-state" class="state"></span>
+              </div>
+            </div>
+            <div class="card gear-card">
+              <small>Gear</small>
+              <b><span id="gear">--</span> <span class="muted">→</span> <span id="gear-target">--</span></b>
+              <span id="gear-state" class="state"></span>
+              <span id="gear-offset" class="muted"></span>
+            </div>
+            <div class="card dial-card">
+              <svg id="power-dial" class="dial" viewBox="0 10 260 232" role="img" aria-label="Power zone gauge"></svg>
+              <div class="readout">
+                <small>Power</small>
+                <b id="power">--</b>
+                <span id="power-pct" class="muted">watts</span>
+                <span id="zone-name" class="state"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="rs-row">
+            <div class="card graph-card">
+              <div class="graph-legend"><small>Last 5 min</small><span class="pw">— power</span><span class="cd">— cadence</span></div>
+              <svg id="graph" viewBox="0 0 880 150" preserveAspectRatio="none" role="img" aria-label="Power and cadence over the last five minutes"></svg>
+            </div>
+            <div class="tiles">
+              <div class="card"><small>Heart rate</small><b id="hr">--</b></div>
+              <div class="card"><small>Total work</small><b id="kj">0</b></div>
+            </div>
+          </div>
+          <div id="bike-hint" class="hint">Connect the bike to fill in the dials and the graph.</div>
+
+          <div class="controls">
+            <button id="start" class="primary" disabled>Start</button>
+            <button id="pause" disabled>Pause</button>
+            <button id="next" disabled>Next song</button>
+            <button id="finish" disabled>Finish ride</button>
+            <button id="test-voice">Test voice</button>
+            <button id="toggle-setup">Hide setup</button>
+          </div>
+          <button id="save-playlist" class="hidden" style="margin-top: 8px">Save as Spotify playlist</button>
+          <div id="save-result" class="hint"></div>
+          <div id="play-error" class="error"></div>
+        </section>
+
+        <section>
+          <h2>Class plan</h2>
+          <ol id="timeline" class="timeline"><li class="empty">Your songs and cues show up here.</li></ol>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

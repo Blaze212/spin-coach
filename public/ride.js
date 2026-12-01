@@ -1,0 +1,266 @@
+import { DEFAULT_BASE, spokenGear, toGears } from "./gears.js";
+import { validIntervals } from "./intervals.js";
+
+export const PHASES = {
+  warmup: { label: "Warm up", cadence: [80, 90], gear: [-3, 0], cue: "Easy spin, get the legs moving and find your flat road" },
+  endurance: { label: "Endurance", cadence: [85, 95], gear: [0, 1], cue: "Steady pace, find your rhythm and hold it" },
+  climb: { label: "Climb", cadence: [60, 75], gear: [5, 8], cue: "Heavy climb, stay seated and drive through the heels" },
+  sprint: { label: "Intervals", cadence: [100, 115], gear: [2, 4], cue: "Interval song, thirty seconds on, thirty off" },
+  recovery: { label: "Recovery", cadence: [75, 85], gear: [-3, -1], cue: "Recovery, back off and breathe" },
+  cooldown: { label: "Cool down", cadence: [70, 80], gear: [-6, -2], cue: "Cool down, light legs, bring the heart rate down" },
+};
+
+const GEAR_OFFSET_LIMITS = [-8, 14];
+
+export const STYLES = {
+  endurance: ["endurance", "endurance", "climb", "endurance", "recovery"],
+  hills: ["climb", "recovery", "climb", "climb", "recovery"],
+  intervals: ["sprint", "recovery", "sprint", "endurance", "recovery"],
+  mixed: ["endurance", "climb", "recovery", "sprint", "recovery", "climb"],
+};
+
+const MIN_CUE_GAP_SEC = 12;
+const LATE_WINDOW_MS = 4000;
+
+export function planPhases(count, style = "mixed") {
+  if (count <= 0) return [];
+  if (count === 1) return ["endurance"];
+  if (count === 2) return ["warmup", "cooldown"];
+  const pattern = STYLES[style] ?? STYLES.mixed;
+  const middle = Array.from({ length: count - 2 }, (_, i) => pattern[i % pattern.length]);
+  return ["warmup", ...middle, "cooldown"];
+}
+
+export function targetsFor(phase, intensity = 2, base = DEFAULT_BASE) {
+  const p = PHASES[phase] ?? PHASES.endurance;
+  const shift = intensity - 2;
+  const gearOffset = p.gear[0] < 0 ? p.gear : [p.gear[0] + shift, p.gear[1] + shift];
+  const cadence = [p.cadence[0] + shift * 5, p.cadence[1] + shift * 5];
+  return { cadence, gearOffset, gear: toGears(gearOffset, base) };
+}
+
+export function fallbackRide(tracks, { style = "mixed", intensity = 2, baseGear = DEFAULT_BASE } = {}) {
+  const phases = planPhases(tracks.length, style);
+  const rideTracks = tracks.map((track, i) => {
+    const phase = phases[i];
+    const targets = targetsFor(phase, intensity, baseGear);
+    const next = phases[i + 1];
+    return {
+      ...track,
+      phase,
+      ...targets,
+      cues: templateCues(track, phase, targets, next, intensity, baseGear),
+    };
+  });
+  return {
+    title: `${capitalize(style)} ride`,
+    summary: `${tracks.length} songs, ${formatDuration(totalMs(tracks))}, flat road gear ${baseGear}, built from templates.`,
+    source: "template",
+    baseGear,
+    tracks: rideTracks,
+  };
+}
+
+function templateCues(track, phase, targets, next, intensity, baseGear) {
+  const durationSec = Math.floor(track.durationMs / 1000);
+  const { cadence, gearOffset } = targets;
+  const cues = [
+    {
+      atSec: 2,
+      text: `${PHASES[phase].cue}. Cadence ${cadence[0]} to ${cadence[1]}, ${spokenGear(gearOffset, baseGear)}.`,
+    },
+  ];
+  if (phase === "sprint") {
+    for (let t = 30; t < durationSec - 25; t += 30) {
+      const on = (t / 30) % 2 === 1;
+      cues.push({
+        atSec: t,
+        text: on ? `Go! Push past ${cadence[1]}, hold it for thirty.` : "And recover. Same gear, spin it out, breathe.",
+      });
+    }
+  }
+  if (phase === "climb") {
+    cues.push({ atSec: Math.floor(durationSec / 3), text: "Bump one. Shoulders down, core tight." });
+    cues.push({
+      atSec: Math.floor((durationSec * 2) / 3),
+      text: intensity >= 3 ? "Bump one more and come out of the saddle." : "Bump one more. Out of the saddle if you want it.",
+    });
+  }
+  if (phase === "endurance" || phase === "warmup") {
+    cues.push({ atSec: Math.floor(durationSec / 2), text: "Check in. Smooth circles, relaxed grip, hold that cadence." });
+  }
+  if (next) {
+    cues.push({ atSec: durationSec - 15, text: `Fifteen seconds. Next up, ${PHASES[next].label.toLowerCase()}.` });
+  } else {
+    cues.push({ atSec: durationSec - 20, text: "That's the ride. Great work today." });
+  }
+  return spaceCues(cues, durationSec);
+}
+
+export const RIDE_SCHEMA = {
+  name: "spin_ride",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    required: ["title", "summary", "tracks"],
+    properties: {
+      title: { type: "string" },
+      summary: { type: "string" },
+      tracks: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["index", "phase", "cadenceMin", "cadenceMax", "gearOffsetMin", "gearOffsetMax", "cues"],
+          properties: {
+            index: { type: "integer" },
+            phase: { type: "string", enum: Object.keys(PHASES) },
+            cadenceMin: { type: "integer" },
+            cadenceMax: { type: "integer" },
+            gearOffsetMin: { type: "integer" },
+            gearOffsetMax: { type: "integer" },
+            cues: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["atSec", "text"],
+                properties: { atSec: { type: "integer" }, text: { type: "string" } },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+};
+
+export function buildPrompt(tracks, { style = "mixed", intensity = 2, notes = "", baseGear = DEFAULT_BASE } = {}) {
+  const level = ["", "easy", "moderate", "hard"][intensity] ?? "moderate";
+  const list = tracks
+    .map((t, i) => `${i}. "${t.name}" by ${t.artist} (${Math.round(t.durationMs / 1000)}s)`)
+    .join("\n");
+  const system = [
+    "You are an upbeat, concise indoor cycling coach writing a timed class script for a Keiser M3i bike with gears 1 to 24.",
+    `The rider's flat road gear is ${baseGear}. Every gear is given as an offset from flat road: recovery is -3 to -1, flat road is 0, sprints are +2 to +4, hills are +5 to +8, and steep climbs start around +6 and bump one gear every 5 to 10 seconds, sometimes dropping 3 and climbing back. Never go above gear 24.`,
+    "Each song in the playlist becomes one segment. Assign each a phase, a cadence range in RPM, and a gear offset range.",
+    "In cues, call gears the way an instructor does: 'flat road plus six, that's gear 16', 'bump one', 'drop three'.",
+    "The first song is a warm up and the last is a cool down.",
+    "Write 2 to 5 spoken cues per song. atSec is seconds from the start of that song.",
+    "The first cue lands within the first 5 seconds and states the phase, cadence and gear.",
+    "Leave at least 12 seconds between cues and end each song with a 15 second heads-up about the next one.",
+    "Cues are spoken aloud over music, so keep each under 20 words, no emoji, no stage directions.",
+  ].join(" ");
+  const user = `Style: ${style}. Intensity: ${level}.${notes ? ` Rider notes: ${notes}.` : ""}\nPlaylist:\n${list}`;
+  return [
+    { role: "system", content: system },
+    { role: "user", content: user },
+  ];
+}
+
+export function normalizeRide(raw, tracks, source = "ai", baseGear = DEFAULT_BASE) {
+  const byIndex = new Map((raw?.tracks ?? []).map((t) => [t.index, t]));
+  const rideTracks = tracks.map((track, i) => {
+    const seg = byIndex.get(i);
+    const phase = PHASES[seg?.phase] ? seg.phase : "endurance";
+    const fallback = targetsFor(phase, 2, baseGear);
+    const cadenceMin = clamp(seg?.cadenceMin ?? fallback.cadence[0], 40, 130);
+    const cadenceMax = clamp(seg?.cadenceMax ?? fallback.cadence[1], cadenceMin, 140);
+    const [limitLo, limitHi] = GEAR_OFFSET_LIMITS;
+    const offLo = clamp(seg?.gearOffsetMin ?? fallback.gearOffset[0], limitLo, limitHi);
+    const offHi = clamp(seg?.gearOffsetMax ?? fallback.gearOffset[1], offLo, limitHi);
+    const durationSec = Math.floor(track.durationMs / 1000);
+    const cues = (seg?.cues ?? [])
+      .filter((c) => typeof c.text === "string" && c.text.trim())
+      .map((c) => ({ atSec: Math.round(c.atSec), text: c.text.trim() }));
+    return {
+      ...track,
+      phase,
+      label: typeof seg?.label === "string" && seg.label.trim() ? seg.label.trim() : PHASES[phase].label,
+      cadence: [cadenceMin, cadenceMax],
+      gearOffset: [offLo, offHi],
+      gear: toGears([offLo, offHi], baseGear),
+      cues: spaceCues(cues, durationSec),
+      intervals: validIntervals(seg?.intervals),
+    };
+  });
+  return {
+    title: raw?.title || "AI ride",
+    summary: raw?.summary || "",
+    source,
+    baseGear,
+    tracks: rideTracks,
+  };
+}
+
+export function rideFromFile(file, baseGear = DEFAULT_BASE) {
+  const rows = (Array.isArray(file?.tracks) ? file.tracks : []).filter((t) => typeof t.uri === "string" && t.durationMs > 0);
+  if (!rows.length) throw new Error("That ride file has no songs.");
+  const tracks = rows.map((t) => ({ uri: t.uri, name: String(t.name ?? ""), artist: String(t.artist ?? ""), durationMs: t.durationMs }));
+  const raw = { ...file, tracks: rows.map((t, index) => ({ ...t, index })) };
+  return normalizeRide(raw, tracks, "curated", baseGear);
+}
+
+export function spaceCues(cues, durationSec) {
+  const last = Math.max(0, durationSec - 3);
+  const sorted = cues
+    .map((c) => ({ ...c, atSec: clamp(c.atSec, 0, last) }))
+    .sort((a, b) => a.atSec - b.atSec);
+  const kept = [];
+  for (const cue of sorted) {
+    const prev = kept[kept.length - 1];
+    if (prev && cue.atSec - prev.atSec < MIN_CUE_GAP_SEC) continue;
+    kept.push(cue);
+  }
+  return kept;
+}
+
+export function cueId(trackIndex, cueIndex) {
+  return `${trackIndex}:${cueIndex}`;
+}
+
+export function dueCues(ride, trackIndex, positionMs, fired) {
+  const track = ride.tracks[trackIndex];
+  if (!track) return [];
+  return track.cues
+    .map((cue, i) => ({ ...cue, id: cueId(trackIndex, i) }))
+    .filter((cue) => {
+      if (fired.has(cue.id)) return false;
+      const lateBy = positionMs - cue.atSec * 1000;
+      return lateBy >= 0 && lateBy < LATE_WINDOW_MS;
+    });
+}
+
+export function findTrackIndex(ride, uris, hint = 0) {
+  const wanted = new Set(uris.filter(Boolean));
+  const order = [...ride.tracks.keys()].sort((a, b) => Math.abs(a - hint) - Math.abs(b - hint));
+  return order.find((i) => wanted.has(ride.tracks[i].uri)) ?? -1;
+}
+
+export function nextCue(ride, trackIndex, positionMs) {
+  for (let i = trackIndex; i < ride.tracks.length; i++) {
+    const cue = ride.tracks[i].cues.find((c) => i > trackIndex || c.atSec * 1000 > positionMs);
+    if (cue) return { trackIndex: i, ...cue };
+  }
+  return null;
+}
+
+export function totalMs(tracks) {
+  return tracks.reduce((sum, t) => sum + t.durationMs, 0);
+}
+
+export function formatDuration(ms) {
+  const sec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(sec / 60);
+  const s = String(sec % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function capitalize(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}

@@ -1,0 +1,76 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { arcPath, coachNote, dialAngle, ftpPct, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
+
+test("zoneIndex uses the seven Coggan power zones", () => {
+  assert.equal(zoneIndex(100, 200), 0);
+  assert.equal(zoneIndex(110, 200), 1);
+  assert.equal(zoneIndex(184, 200), 3);
+  assert.equal(zoneIndex(212, 230), 3);
+  assert.equal(zoneIndex(330, 230), 5);
+  assert.equal(zoneIndex(600, 200), 6);
+  assert.equal(ftpPct(212, 230), 92);
+});
+
+test("dial geometry spans 270 degrees and clamps", () => {
+  assert.equal(dialAngle(40, 40, 130), -135);
+  assert.equal(dialAngle(130, 40, 130), 135);
+  assert.equal(dialAngle(85, 40, 130), 0);
+  assert.equal(dialAngle(200, 40, 130), 135);
+  assert.equal(arcPath(-135, 135), "M 52.2 207.8 A 110 110 0 1 1 207.8 207.8");
+});
+
+test("workKj integrates power over time and skips long gaps", () => {
+  const samples = [0, 1000, 2000, 3000].map((t) => ({ t, p: 200 }));
+  assert.equal(workKj(samples), 1);
+  assert.equal(workKj([{ t: 0, p: 200 }, { t: 60_000, p: 200 }]), 1);
+});
+
+test("windowPoints keeps the last five minutes and splits runs at gaps", () => {
+  const samples = [0, 400_000, 401_000, 402_000, 598_000, 599_000, 600_000].map((t) => ({ t, p: 100 }));
+  assert.deepEqual(windowPoints(samples, 600_000, "p", () => 10, 880), ["293.3,10.0 296.3,10.0 299.2,10.0", "874.1,10.0 877.1,10.0 880.0,10.0"]);
+  assert.deepEqual(windowPoints([{ t: 600_000, p: 100 }], 600_000, "p", () => 10), []);
+});
+
+const record = {
+  id: "2",
+  title: "Test ride",
+  startedAt: 2,
+  ftp: 200,
+  tracks: [
+    { name: "Easy", label: "Warm up", phase: "warmup", durationMs: 60_000, cadence: [80, 90], gear: [8, 8], steps: [{ atSec: 0, gear: 8 }] },
+    { name: "Hill", label: "Climb", phase: "climb", durationMs: 60_000, cadence: [60, 70], gear: [16, 18], steps: [{ atSec: 0, gear: 16 }, { atSec: 30, gear: 18 }] },
+  ],
+  samples: [
+    ...Array.from({ length: 60 }, (_, k) => ({ t: k * 1000, i: 0, s: k, g: 8, c: 85, p: 100, h: 120, d: 0 })),
+    ...Array.from({ length: 60 }, (_, k) => ({ t: 60_000 + k * 1000, i: 1, s: k, g: 16, c: 65, p: 300, h: 160, d: 0.5 + k / 100 })),
+  ],
+};
+
+test("summarize totals the ride and grades each song", () => {
+  const sum = summarize(record);
+  assert.equal(sum.avgPower, 200);
+  assert.equal(sum.kj, 24);
+  assert.equal(sum.maxHr, 160);
+  assert.equal(sum.cadenceOnPct, 100);
+  assert.equal(sum.gearOnPct, 75);
+  assert.equal(sum.distance, 1.1);
+  assert.equal(sum.zoneMin[0], 1);
+  assert.equal(sum.zoneMin[6], 1);
+  assert.deepEqual(sum.songs.map((s) => [s.target, s.avgGear, s.gearOff, s.type, s.samples]), [["8", 8, 0, "easy", 60], ["16–18", 16, -1, "climb", 60]]);
+});
+
+test("coachNote calls out the song that fell furthest under target", () => {
+  const sum = summarize(record);
+  sum.songs[1].gearOff = -3;
+  assert.match(coachNote(sum), /Hill about 3 gears under target/);
+  assert.match(coachNote({ songs: [{ avgGear: null }] }), /No bike data/);
+  assert.match(coachNote({ songs: [{ avgGear: 10, gearOff: 0, samples: 60 }], cadenceOnPct: 95 }), /held your targets/);
+  assert.match(coachNote({ songs: [{ name: "Skipped", avgGear: 4, gearOff: -6, samples: 2 }], cadenceOnPct: 95 }), /held your targets/);
+});
+
+test("previousRide finds the last ride of the same class", () => {
+  const history = [record, { id: "1", title: "Test ride", startedAt: 1 }, { id: "0", title: "Other", startedAt: 0 }];
+  assert.equal(previousRide(history, record).id, "1");
+  assert.equal(previousRide(history, history[1]), null);
+});
