@@ -39,6 +39,12 @@ export function isFresh(reading, now = Date.now()) {
   return Boolean(reading) && now - reading.at < STALE_MS;
 }
 
+export const HOLD_MS = 10000;
+
+export function isShowable(reading, now = Date.now()) {
+  return Boolean(reading) && now - reading.at < HOLD_MS;
+}
+
 export const REWATCH_MS = 4000;
 
 export function needsRewatch({ watching, lastAt, startedAt, now }) {

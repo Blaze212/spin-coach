@@ -2,9 +2,9 @@ import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue,
 import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
-import { recordedFile } from "./voice.js";
+import { cueTexts, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
-import { isFresh, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
+import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt } from "./intervals.js";
 import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "./targets.js";
@@ -36,6 +36,7 @@ const state = {
   record: null,
   finished: false,
   openrouterFromEnv: false,
+  voiceFromEnv: false,
 };
 
 const prefs = {
@@ -164,6 +165,7 @@ async function loadConfig() {
   try {
     const cfg = await (await fetch("/config.json")).json();
     state.openrouterFromEnv = Boolean(cfg.openrouterFromEnv);
+    state.voiceFromEnv = Boolean(cfg.voiceFromEnv);
     $("or-key-row").classList.toggle("hidden", state.openrouterFromEnv);
     $("or-key-source").classList.toggle("hidden", !state.openrouterFromEnv);
     if (!cfg.spotifyClientId) return;
@@ -253,6 +255,28 @@ function useRide(ride) {
   $("start").disabled = false;
   $("save-playlist").classList.toggle("hidden", !spotify.isLoggedIn() || !ride.tracks.every((t) => t.uri.startsWith("spotify:")));
   $("save-result").textContent = "";
+  recordRideVoice(ride);
+}
+
+async function recordRideVoice(ride) {
+  if (!state.voiceFromEnv) return;
+  const texts = cueTexts([ride]);
+  const missing = texts.filter((t) => !recordedFile(state.voiceManifest, t)).length;
+  if (!missing) return;
+  $("recorded-status").textContent = `Recording ${missing} new cues with ElevenLabs. Until each one is ready, the browser voice reads it.`;
+  try {
+    const res = await fetch("/api/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ texts }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const { recorded } = await res.json();
+    await loadVoiceManifest();
+    $("recorded-status").textContent += ` Just recorded ${recorded} for this ride.`;
+  } catch (err) {
+    $("recorded-status").textContent = `Couldn't record this ride's cues with ElevenLabs: ${err.message ?? err}`;
+  }
 }
 
 async function loadSavedRides() {
@@ -654,11 +678,11 @@ function onReading(reading) {
 
 function renderLive() {
   const r = state.bike ? state.reading : null;
-  const fresh = isFresh(r);
+  const fresh = isShowable(r);
   const index = state.trackIndex;
   const track = state.ride?.tracks[index];
   const riding = !!state.transport;
-  $("ride-screen").classList.toggle("stale", !!state.bike && !fresh);
+  $("ride-screen").classList.toggle("stale", !!state.bike && !isFresh(r));
   $("bike-hint").classList.toggle("hidden", !!state.bike);
   const cadence = fresh ? r.cadence : null;
   const power = fresh ? r.power : null;

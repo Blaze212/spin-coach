@@ -4,6 +4,7 @@ export function publicConfig(env) {
   return {
     spotifyClientId: env.SPOTIFY_CLIENT_ID?.trim() ?? "",
     openrouterFromEnv: Boolean(env.OPENROUTER_API_KEY?.trim()),
+    voiceFromEnv: Boolean(env.ELEVENLABS_API_KEY?.trim() && env.VOICE_ID?.trim()),
   };
 }
 

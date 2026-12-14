@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
+import { recordCues, voiceEnv } from "./voice-render.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 8888);
@@ -20,6 +21,10 @@ createServer(async (req, res) => {
   if (path === "/config.json") {
     res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
     res.end(JSON.stringify(publicConfig(process.env)));
+    return;
+  }
+  if (path === "/api/voice") {
+    await recordVoice(req, res);
     return;
   }
   if (path === "/api/openrouter") {
@@ -48,9 +53,7 @@ async function proxyOpenRouter(req, res) {
     res.writeHead(400).end("POST JSON only");
     return;
   }
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const init = openRouterRequest(process.env, Buffer.concat(chunks).toString());
+  const init = openRouterRequest(process.env, await readBody(req));
   if (!init) {
     res.writeHead(503).end("Set OPENROUTER_API_KEY in .env");
     return;
@@ -62,4 +65,38 @@ async function proxyOpenRouter(req, res) {
   } catch (err) {
     res.writeHead(502).end(`OpenRouter unreachable: ${err.message}`);
   }
+}
+
+const MAX_CUES = 400;
+const MAX_CUE_CHARS = 400;
+
+async function recordVoice(req, res) {
+  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
+    res.writeHead(400).end("POST JSON only");
+    return;
+  }
+  const env = voiceEnv(process.env);
+  if (!env) {
+    res.writeHead(503).end("Set ELEVENLABS_API_KEY and VOICE_ID in .env");
+    return;
+  }
+  try {
+    const texts = JSON.parse(await readBody(req)).texts;
+    if (!Array.isArray(texts) || texts.length > MAX_CUES || texts.some((t) => typeof t !== "string" || t.length > MAX_CUE_CHARS)) {
+      res.writeHead(400).end("texts must be a list of short strings");
+      return;
+    }
+    const { manifest, recorded } = await recordCues(texts, env);
+    if (recorded) console.log(`Recorded ${recorded} new cues with ElevenLabs`);
+    res.writeHead(200, { "Content-Type": TYPES[".json"] });
+    res.end(JSON.stringify({ manifest, recorded }));
+  } catch (err) {
+    res.writeHead(502).end(String(err.message ?? err));
+  }
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return Buffer.concat(chunks).toString();
 }

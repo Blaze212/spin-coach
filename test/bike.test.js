@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { REWATCH_MS, findDevice, isFresh, needsRewatch, parseKeiser, withCompanyPrefix } from "../public/bike.js";
+import { HOLD_MS, REWATCH_MS, findDevice, isFresh, isShowable, needsRewatch, parseKeiser, withCompanyPrefix } from "../public/bike.js";
 import { GAP_MS, SETTLE_MS, SUSTAIN_MS, emptyNudgeState, nextNudge, targetStatus } from "../public/nudges.js";
 
 const hex = (s) => Uint8Array.from(s.split(" ").map((h) => parseInt(h, 16)));
@@ -124,4 +124,11 @@ test("findDevice picks the remembered bike by id", () => {
   assert.equal(findDevice(devices, "c"), null);
   assert.equal(findDevice(devices, ""), null);
   assert.equal(findDevice([], "a"), null);
+});
+
+test("isShowable keeps the last reading on screen through a listener restart", () => {
+  assert.ok(HOLD_MS > REWATCH_MS + 1000);
+  assert.equal(isShowable({ at: 1000 }, 1000 + REWATCH_MS + 1000), true);
+  assert.equal(isShowable({ at: 1000 }, 1000 + HOLD_MS), false);
+  assert.equal(isShowable(null), false);
 });
