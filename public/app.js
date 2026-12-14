@@ -1,4 +1,4 @@
-import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, totalMs, trimToLength } from "./ride.js";
+import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, rideToFile, totalMs, trimToLength } from "./ride.js";
 import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
@@ -128,6 +128,7 @@ function bindSetup() {
   $("load-ride").addEventListener("click", loadSavedRide);
   $("export-library").addEventListener("click", exportLibrary);
   $("save-playlist").addEventListener("click", savePlaylist);
+  $("save-class").addEventListener("click", saveClass);
   $("start").addEventListener("click", startRide);
   $("pause").addEventListener("click", togglePause);
   $("next").addEventListener("click", () => state.transport?.next());
@@ -255,6 +256,10 @@ function useRide(ride) {
   $("start").disabled = false;
   $("save-playlist").classList.toggle("hidden", !spotify.isLoggedIn() || !ride.tracks.every((t) => t.uri.startsWith("spotify:")));
   $("save-result").textContent = "";
+  const savable = ride.source !== "curated" && ride.tracks.every((t) => t.uri.startsWith("spotify:track:"));
+  $("save-class-row").classList.toggle("hidden", !savable);
+  $("save-class").disabled = false;
+  $("class-name").value = `${ride.title}, ${Math.round(totalMs(ride.tracks) / 60000)} min`;
   recordRideVoice(ride);
 }
 
@@ -276,6 +281,26 @@ async function recordRideVoice(ride) {
     $("recorded-status").textContent += ` Just recorded ${recorded} for this ride.`;
   } catch (err) {
     $("recorded-status").textContent = `Couldn't record this ride's cues with ElevenLabs: ${err.message ?? err}`;
+  }
+}
+
+async function saveClass() {
+  showError("play-error", null);
+  $("save-class").disabled = true;
+  try {
+    const res = await fetch("/api/rides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rideToFile(state.ride, $("class-name").value.trim())),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const entry = await res.json();
+    await loadSavedRides();
+    $("saved-ride").value = entry.file;
+    $("save-result").textContent = `Saved "${entry.title}". It's in Ride a saved class.`;
+  } catch (err) {
+    showError("play-error", `Couldn't save the class: ${err.message ?? err}`);
+    $("save-class").disabled = false;
   }
 }
 

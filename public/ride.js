@@ -202,6 +202,27 @@ export function rideFromFile(file, baseGear = DEFAULT_BASE) {
   return normalizeRide(raw, tracks, "curated", baseGear);
 }
 
+export function rideToFile(ride, title = ride.title) {
+  return {
+    title,
+    summary: ride.summary ?? "",
+    tracks: ride.tracks.map((t) => ({
+      uri: t.uri,
+      name: t.name,
+      artist: t.artist,
+      durationMs: t.durationMs,
+      phase: t.phase,
+      label: t.label ?? PHASES[t.phase]?.label ?? t.phase,
+      cadenceMin: t.cadence[0],
+      cadenceMax: t.cadence[1],
+      gearOffsetMin: t.gearOffset[0],
+      gearOffsetMax: t.gearOffset[1],
+      cues: t.cues.map(({ atSec, text }) => ({ atSec, text })),
+      ...(t.intervals ? { intervals: t.intervals } : {}),
+    })),
+  };
+}
+
 export function spaceCues(cues, durationSec) {
   const last = Math.max(0, durationSec - 3);
   const sorted = cues

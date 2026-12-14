@@ -4,6 +4,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
 import { recordCues, voiceEnv } from "./voice-render.mjs";
+import { saveClass } from "./rides-store.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 8888);
@@ -21,6 +22,10 @@ createServer(async (req, res) => {
   if (path === "/config.json") {
     res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
     res.end(JSON.stringify(publicConfig(process.env)));
+    return;
+  }
+  if (path === "/api/rides") {
+    await saveRideFile(req, res);
     return;
   }
   if (path === "/api/voice") {
@@ -99,4 +104,18 @@ async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   return Buffer.concat(chunks).toString();
+}
+
+async function saveRideFile(req, res) {
+  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
+    res.writeHead(400).end("POST JSON only");
+    return;
+  }
+  try {
+    const entry = saveClass(JSON.parse(await readBody(req)));
+    res.writeHead(200, { "Content-Type": TYPES[".json"] });
+    res.end(JSON.stringify(entry));
+  } catch (err) {
+    res.writeHead(400).end(String(err.message ?? err));
+  }
 }
