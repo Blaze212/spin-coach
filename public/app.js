@@ -1,5 +1,5 @@
 import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, totalMs, trimToLength } from "./ride.js";
-import { generateRide } from "./ai.js";
+import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
 import { recordedFile } from "./voice.js";
@@ -35,6 +35,7 @@ const state = {
   steps: [],
   record: null,
   finished: false,
+  openrouterFromEnv: false,
 };
 
 const prefs = {
@@ -75,7 +76,8 @@ function bindSetup() {
   $("length").addEventListener("change", (e) => prefs.set("length", e.target.value));
   $("or-key").value = prefs.get("or_key");
   $("or-key").addEventListener("change", (e) => prefs.set("or_key", e.target.value.trim()));
-  $("model").value = prefs.get("or_model", "openai/gpt-5.4-mini");
+  const savedModel = prefs.get("or_model");
+  $("model").value = !savedModel || savedModel === "openai/gpt-5.4-mini" ? DEFAULT_MODEL : savedModel;
   $("model").addEventListener("change", (e) => prefs.set("or_model", e.target.value.trim()));
   $("use-ai").checked = prefs.get("use_ai") === "1";
   $("ai-opts").classList.toggle("hidden", !$("use-ai").checked);
@@ -157,6 +159,9 @@ function fillVoices() {
 async function loadConfig() {
   try {
     const cfg = await (await fetch("/config.json")).json();
+    state.openrouterFromEnv = Boolean(cfg.openrouterFromEnv);
+    $("or-key-row").classList.toggle("hidden", state.openrouterFromEnv);
+    $("or-key-source").classList.toggle("hidden", !state.openrouterFromEnv);
     if (!cfg.spotifyClientId) return;
     spotify.setClientId(cfg.spotifyClientId);
     $("client-id").value = cfg.spotifyClientId;
@@ -218,7 +223,7 @@ async function buildRide() {
       baseGear: clampGear(Number($("base-gear").value) || DEFAULT_BASE),
     };
     const key = $("or-key").value.trim();
-    if ($("use-ai").checked && !key) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
+    if ($("use-ai").checked && !key && !state.openrouterFromEnv) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
     useRide(
       $("use-ai").checked
         ? await generateRide(tracks, opts, { apiKey: key, model: $("model").value.trim() })

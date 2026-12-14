@@ -55,7 +55,7 @@ A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, 
 ## Cues
 
 - **Templates** (default): a rule-based class plan built from your chosen style and intensity.
-- **AI**: tick "Write cues with AI" and paste an OpenRouter key. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, using JSON schema output. The key is stored in this browser's localStorage only.
+- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, using JSON schema output.
 
 ## Files
 

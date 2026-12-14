@@ -1,15 +1,16 @@
 import { RIDE_SCHEMA, buildPrompt, normalizeRide } from "./ride.js";
 
 const ENDPOINT = "https://openrouter.ai/api/v1/chat/completions";
+const PROXY = "/api/openrouter";
+export const DEFAULT_MODEL = "openai/gpt-6-luna";
 
 export async function generateRide(tracks, opts, { apiKey, model }) {
-  const res = await fetch(ENDPOINT, {
+  const headers = apiKey
+    ? { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json", "X-Title": "Spin Coach prototype" }
+    : { "Content-Type": "application/json" };
+  const res = await fetch(apiKey ? ENDPOINT : PROXY, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-      "X-Title": "Spin Coach prototype",
-    },
+    headers,
     body: JSON.stringify({
       model,
       messages: buildPrompt(tracks, opts),

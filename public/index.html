@@ -243,11 +243,20 @@
           <input id="notes" placeholder="e.g. knee is tender, keep climbs seated" />
           <label><input type="checkbox" id="use-ai" /> Write cues with AI (OpenRouter)</label>
           <div id="ai-opts" class="hidden">
-            <label for="or-key">OpenRouter API key</label>
-            <input id="or-key" type="password" autocomplete="off" placeholder="sk-or-..." />
+            <div id="or-key-row">
+              <label for="or-key">OpenRouter API key</label>
+              <input id="or-key" type="password" autocomplete="off" placeholder="sk-or-..." />
+              <div class="hint">Stored in this browser only. Or set <code>OPENROUTER_API_KEY</code> in <code>.env</code>.</div>
+            </div>
+            <div id="or-key-source" class="hint hidden">OpenRouter key set by <code>OPENROUTER_API_KEY</code> in <code>.env</code>.</div>
             <label for="model">Model</label>
-            <input id="model" value="openai/gpt-5.4-mini" />
-            <div class="hint">Stored in this browser only. Without AI, cues come from built-in templates.</div>
+            <input id="model" list="models" value="openai/gpt-6-luna" />
+            <datalist id="models">
+              <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna · $0.10 / $0.50 per M tokens</option>
+              <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash · $0.03 / $0.26 per M tokens</option>
+              <option value="openai/gpt-5.4-mini">OpenAI GPT-5.4 Mini · $0.75 / $4.50 per M tokens</option>
+            </datalist>
+            <div class="hint">Without AI, cues come from built-in templates.</div>
           </div>
           <button id="generate" class="primary" style="margin-top: 14px">Build ride</button>
           <div id="gen-error" class="error"></div>
