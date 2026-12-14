@@ -141,7 +141,13 @@ function bindSetup() {
     e.target.value = ftp();
     renderLive();
   });
-  $("test-voice").addEventListener("click", () => enqueue({ id: "test", text: "Let's ride. Cadence ninety, flat road plus two." }));
+  $("test-voice").addEventListener("click", () => enqueue({ id: "test", text: testLine() }));
+}
+
+const TEST_LINE = "Let's ride. Cadence ninety, flat road plus two.";
+
+function testLine() {
+  return state.ride?.tracks[0]?.cues[0]?.text ?? TEST_LINE;
 }
 
 function ftp() {
@@ -167,6 +173,7 @@ async function loadConfig() {
     const cfg = await (await fetch("/config.json")).json();
     state.openrouterFromEnv = Boolean(cfg.openrouterFromEnv);
     state.voiceFromEnv = Boolean(cfg.voiceFromEnv);
+    if (state.voiceFromEnv) recordRideVoice({ tracks: [] });
     $("or-key-row").classList.toggle("hidden", state.openrouterFromEnv);
     $("or-key-source").classList.toggle("hidden", !state.openrouterFromEnv);
     if (!cfg.spotifyClientId) return;
@@ -265,7 +272,7 @@ function useRide(ride) {
 
 async function recordRideVoice(ride) {
   if (!state.voiceFromEnv) return;
-  const texts = cueTexts([ride]);
+  const texts = [TEST_LINE, ...cueTexts([ride])];
   const missing = texts.filter((t) => !recordedFile(state.voiceManifest, t)).length;
   if (!missing) return;
   $("recorded-status").textContent = `Recording ${missing} new cues with ElevenLabs. Until each one is ready, the browser voice reads it.`;
@@ -278,7 +285,7 @@ async function recordRideVoice(ride) {
     if (!res.ok) throw new Error(await res.text());
     const { recorded } = await res.json();
     await loadVoiceManifest();
-    $("recorded-status").textContent += ` Just recorded ${recorded} for this ride.`;
+    if (recorded) $("recorded-status").textContent += ` Just recorded ${recorded} new.`;
   } catch (err) {
     $("recorded-status").textContent = `Couldn't record this ride's cues with ElevenLabs: ${err.message ?? err}`;
   }
@@ -877,7 +884,8 @@ function markFired() {
 bindSetup();
 bindBike();
 loadSavedRides();
-loadVoiceManifest();
 fillVoices();
 speechSynthesis.addEventListener("voiceschanged", fillVoices);
-loadConfig().then(initSpotify);
+loadVoiceManifest()
+  .then(loadConfig)
+  .then(initSpotify);
