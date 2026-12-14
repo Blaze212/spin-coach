@@ -11,6 +11,7 @@ import {
   planPhases,
   spaceCues,
   targetsFor,
+  trimToLength,
 } from "../public/ride.js";
 
 const tracks = [
@@ -156,4 +157,17 @@ test("buildPrompt lists every song with its length", () => {
 test("formatDuration pads seconds", () => {
   assert.equal(formatDuration(65_000), "1:05");
   assert.equal(formatDuration(-5), "0:00");
+});
+
+test("trimToLength keeps songs from the top until it is closest to the target", () => {
+  const songs = Array.from({ length: 20 }, (_, i) => ({ uri: String(i), name: "", artist: "", durationMs: 210_000 }));
+  const picked = trimToLength(songs, 40);
+  assert.equal(picked.length, 11);
+  assert.deepEqual(picked, songs.slice(0, 11));
+});
+
+test("trimToLength returns everything for no length, and at least one song", () => {
+  assert.equal(trimToLength(tracks, 0), tracks);
+  assert.equal(trimToLength(tracks, 60).length, tracks.length);
+  assert.deepEqual(trimToLength([{ uri: "x", durationMs: 600_000 }], 1).length, 1);
 });

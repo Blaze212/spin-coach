@@ -1,4 +1,4 @@
-import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, totalMs } from "./ride.js";
+import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, totalMs, trimToLength } from "./ride.js";
 import { generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
@@ -71,6 +71,8 @@ function bindSetup() {
     e.target.value = clampGear(Number(e.target.value) || DEFAULT_BASE);
     prefs.set("base_gear", e.target.value);
   });
+  $("length").value = prefs.get("length", "40");
+  $("length").addEventListener("change", (e) => prefs.set("length", e.target.value));
   $("or-key").value = prefs.get("or_key");
   $("or-key").addEventListener("change", (e) => prefs.set("or_key", e.target.value.trim()));
   $("model").value = prefs.get("or_model", "openai/gpt-5.4-mini");
@@ -208,7 +210,7 @@ async function buildRide() {
   $("generate").textContent = "Building…";
   try {
     stopRide();
-    const tracks = await loadTracks();
+    const tracks = trimToLength(await loadTracks(), Number($("length").value));
     const opts = {
       style: $("style").value,
       intensity: Number($("intensity").value),

@@ -224,7 +224,18 @@
                 <option value="3">Hard</option>
               </select>
             </div>
+            <div>
+              <label for="length">Length</label>
+              <select id="length">
+                <option value="30">30 min</option>
+                <option value="40">40 min</option>
+                <option value="45">45 min</option>
+                <option value="60">60 min</option>
+                <option value="0">Whole playlist</option>
+              </select>
+            </div>
           </div>
+          <div class="hint">Takes songs from the top of the playlist until the ride is as close to this length as it can get.</div>
           <label for="base-gear">Flat road gear (Keiser M3i, 1–24)</label>
           <input id="base-gear" type="number" min="1" max="24" value="10" />
           <div class="hint">Usually 8–12. Every cue is counted up or down from this.</div>
