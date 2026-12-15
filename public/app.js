@@ -10,7 +10,7 @@ import { beepFor, intervalAt } from "./intervals.js";
 import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "./targets.js";
 import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
 import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
-import { rideRecord, saveRide } from "./history.js";
+import { rideRecord, saveFinished, saveRide } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
 const typeColor = (track) => `var(--${rideType(track)})`;
@@ -496,18 +496,14 @@ function recordSample(index, positionMs) {
   rec.samples.push({ t, i: index, s: Math.round(positionMs / 1000), g: r.gear ?? null, c: r.cadence ?? null, p: r.power ?? null, h: r.heartRate ?? null, d: r.distance ?? null });
 }
 
-async function keepRideFile(rec) {
-  try {
-    const res = await fetch("/api/history", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rec),
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!res.ok) throw new Error(await res.text());
-  } catch (err) {
-    console.warn(`Couldn't save the ride to a file: ${err.message ?? err}`);
-  }
+async function postRideFile(rec) {
+  const res = await fetch("/api/history", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(rec),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(await res.text());
 }
 
 async function finishRide() {
@@ -522,13 +518,12 @@ async function finishRide() {
     showError("play-error", "Ride finished. No bike data was recorded, so there is nothing to review.");
     return;
   }
-  try {
-    saveRide(localStorage, rec);
-    await keepRideFile(rec);
-    location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
-  } catch (err) {
-    showError("play-error", `Couldn't save the ride for review: ${err.message ?? err}`);
+  const saved = await saveFinished(rec, { saveLocal: (r) => saveRide(localStorage, r), saveFile: postRideFile });
+  if (!saved.review) {
+    showError("play-error", `Couldn't save the ride for review: ${saved.error}`);
+    return;
   }
+  location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
 }
 
 async function loadVoiceManifest() {

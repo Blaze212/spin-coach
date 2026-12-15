@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, listRides, mergeRides, rideRecord, saveRide } from "../public/history.js";
+import { KEEP_RIDES, listRides, mergeRides, openRide, rideRecord, saveFinished, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -48,4 +48,41 @@ test("mergeRides lists file rides and browser rides newest first with no duplica
 test("mergeRides ignores junk in the file list", () => {
   assert.deepEqual(mergeRides([{ id: "1", startedAt: 1 }], null).map((r) => r.id), ["1"]);
   assert.deepEqual(mergeRides([], [null, { title: "no id" }, { id: "2", startedAt: 2 }]).map((r) => r.id), ["2"]);
+});
+
+const full = () => { throw Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError" }); };
+const offline = async () => { throw new Error("Failed to fetch"); };
+
+test("saveFinished still writes the ride file and goes to Review when the browser is full", async () => {
+  const filed = [];
+  const out = await saveFinished({ id: "1" }, { saveLocal: full, saveFile: async (rec) => filed.push(rec.id) });
+  assert.deepEqual(filed, ["1"]);
+  assert.deepEqual(out, { review: true, error: null });
+});
+
+test("saveFinished goes to Review when only the browser save works", async () => {
+  const kept = [];
+  const out = await saveFinished({ id: "1" }, { saveLocal: (rec) => kept.push(rec.id), saveFile: offline });
+  assert.deepEqual(kept, ["1"]);
+  assert.deepEqual(out, { review: true, error: null });
+});
+
+test("saveFinished reports an error only when both saves fail", async () => {
+  const out = await saveFinished({ id: "1" }, { saveLocal: full, saveFile: offline });
+  assert.equal(out.review, false);
+  assert.match(out.error, /quota/);
+  assert.match(out.error, /Failed to fetch/);
+  const sync = await saveFinished({ id: "1" }, { saveLocal: full, saveFile: () => { throw new Error("boom"); } });
+  assert.equal(sync.review, false);
+});
+
+test("openRide opens the chosen ride, or the next one that loads", async () => {
+  const rides = [{ id: "3" }, { id: "2" }, { id: "1" }];
+  const load = async (r) => (r.id === "2" ? null : { ...r, loaded: true });
+  assert.deepEqual(await openRide(rides, "1", load), { id: "1", loaded: true });
+  assert.deepEqual(await openRide(rides, "2", load), { id: "3", loaded: true });
+  assert.deepEqual(await openRide(rides, null, load), { id: "3", loaded: true });
+  const tried = [];
+  assert.equal(await openRide(rides, "2", async (r) => { tried.push(r.id); return null; }), null);
+  assert.deepEqual(tried, ["2", "3", "1"]);
 });

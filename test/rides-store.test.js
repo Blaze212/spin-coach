@@ -119,3 +119,27 @@ test("saveRideRecord copes with an hour of one-second samples", () => {
   saveRideRecord(rec, { dir });
   assert.equal(JSON.parse(readFileSync(join(dir, "1000.json"), "utf8")).samples.length, 3600);
 });
+
+test("saveRideRecord rebuilds a broken index from the ride files instead of failing", () => {
+  const dir = historyDir();
+  saveRideRecord(finished(1000), { dir });
+  saveRideRecord(finished(2000), { dir });
+  writeFileSync(join(dir, "index.json"), "[{ half written");
+  writeFileSync(join(dir, "junk.json"), "not json");
+  saveRideRecord(finished(3000), { dir });
+  const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8"));
+  assert.deepEqual(index.map((r) => r.id), ["3000", "2000", "1000"]);
+  assert.deepEqual(index[1], { id: "2000", file: "2000.json", title: "Mixed ride", startedAt: 2000 });
+});
+
+test("saveRideRecord leaves no temp files behind", () => {
+  const dir = historyDir();
+  saveRideRecord(finished(1000), { dir });
+  saveRideRecord(finished(1000, { samples: 9 }), { dir });
+  assert.deepEqual(readdirSync(dir).sort(), ["1000.json", "index.json"]);
+});
+
+test("finished ride files stay out of git", () => {
+  const ignored = readFileSync(new URL("../.gitignore", import.meta.url), "utf8").split("\n");
+  assert.ok(ignored.includes("public/history/"));
+});

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rideFromFile, totalMs } from "./public/ride.js";
@@ -41,16 +41,42 @@ function isRideRecord(rec) {
   return Array.isArray(rec.samples) && rec.samples.every((s) => isObject(s) && Number.isFinite(s.t));
 }
 
+const indexEntry = (rec) => ({ id: rec.id, file: `${rec.id}.json`, title: rec.title, startedAt: rec.startedAt });
+
+function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, text);
+  renameSync(tmp, file);
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function rebuildIndex(dir) {
+  return readdirSync(dir)
+    .filter((f) => f.endsWith(".json") && f !== "index.json")
+    .map((f) => readJson(join(dir, f)))
+    .filter((rec) => isRideRecord(rec))
+    .map(indexEntry);
+}
+
+function readIndex(dir) {
+  const index = readJson(join(dir, "index.json"));
+  return Array.isArray(index) ? index : rebuildIndex(dir);
+}
+
 export function saveRideRecord(record, { dir = HISTORY_DIR } = {}) {
   if (!isRideRecord(record)) throw new Error("Not a finished ride record.");
-  const file = `${record.id}.json`;
-  if (dirname(resolve(dir, file)) !== resolve(dir)) throw new Error("Not a finished ride record.");
+  const entry = indexEntry(record);
+  if (dirname(resolve(dir, entry.file)) !== resolve(dir)) throw new Error("Not a finished ride record.");
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, file), JSON.stringify(record) + "\n");
-  const indexFile = join(dir, "index.json");
-  const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : [];
-  const entry = { id: record.id, file, title: record.title, startedAt: record.startedAt };
-  const rides = [entry, ...index.filter((r) => r.id !== entry.id)].sort((a, b) => b.startedAt - a.startedAt);
-  writeFileSync(indexFile, JSON.stringify(rides, null, 2) + "\n");
+  writeAtomic(join(dir, entry.file), JSON.stringify(record) + "\n");
+  const rides = [entry, ...readIndex(dir).filter((r) => r.id !== entry.id)].sort((a, b) => b.startedAt - a.startedAt);
+  writeAtomic(join(dir, "index.json"), JSON.stringify(rides, null, 2) + "\n");
   return entry;
 }

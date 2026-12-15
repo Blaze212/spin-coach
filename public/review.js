@@ -1,4 +1,4 @@
-import { listRides, mergeRides } from "./history.js";
+import { listRides, mergeRides, openRide } from "./history.js";
 import { ZONES, coachNote, previousRide, summarize } from "./metrics.js";
 import { ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
@@ -44,12 +44,9 @@ let record = null;
 let prev = null;
 let metric = "gear";
 
-async function pick(entry) {
-  const rec = await loadRide(entry);
-  if (!rec) return false;
+async function show(rec) {
   record = rec;
   prev = await loadRide(previousRide(rides, record));
-  return true;
 }
 
 function el(tag, props = {}, ...kids) {
@@ -132,14 +129,21 @@ function render() {
 }
 
 async function init() {
-  if (!(await pick(rides.find((r) => r.id === params.get("id")) ?? rides[0]))) {
+  const first = await openRide(rides, params.get("id"), loadRide);
+  if (!first) {
     $("empty").classList.remove("hidden");
     return;
   }
+  await show(first);
   $("review").classList.remove("hidden");
   rides.forEach((r) => $("pick").add(new Option(`${r.title} · ${dateText(r.startedAt)}`, r.id, false, r.id === record.id)));
   $("pick").addEventListener("change", async (e) => {
-    if (!(await pick(rides.find((r) => r.id === e.target.value)))) return;
+    const rec = await loadRide(rides.find((r) => r.id === e.target.value));
+    if (!rec) {
+      e.target.value = record.id;
+      return;
+    }
+    await show(rec);
     history.replaceState(null, "", `?id=${encodeURIComponent(record.id)}`);
     render();
   });

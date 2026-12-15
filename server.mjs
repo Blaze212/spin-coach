@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
 import { recordCues, voiceEnv } from "./voice-render.mjs";
 import { saveClass, saveRideRecord } from "./rides-store.mjs";
+import { isLocalHost, readBody } from "./request.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 8888);
@@ -17,27 +18,26 @@ const TYPES = {
   ".svg": "image/svg+xml",
 };
 
+const API = {
+  "/api/rides": saveRideFile,
+  "/api/history": saveFinishedRide,
+  "/api/voice": recordVoice,
+  "/api/openrouter": proxyOpenRouter,
+};
+
 createServer(async (req, res) => {
+  if (!isLocalHost(req.headers.host, PORT)) {
+    res.writeHead(403).end(`Use http://127.0.0.1:${PORT}`);
+    return;
+  }
   const path = new URL(req.url, "http://x").pathname;
   if (path === "/config.json") {
     res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
     res.end(JSON.stringify(publicConfig(process.env)));
     return;
   }
-  if (path === "/api/rides") {
-    await saveRideFile(req, res);
-    return;
-  }
-  if (path === "/api/history") {
-    await saveFinishedRide(req, res);
-    return;
-  }
-  if (path === "/api/voice") {
-    await recordVoice(req, res);
-    return;
-  }
-  if (path === "/api/openrouter") {
-    await proxyOpenRouter(req, res);
+  if (API[path]) {
+    await handleApi(req, res, API[path]);
     return;
   }
   const page = path === "/" || path === "/callback" ? "index.html" : path;
@@ -57,12 +57,23 @@ createServer(async (req, res) => {
   console.log(`Spin Coach on http://127.0.0.1:${PORT}`);
 });
 
-async function proxyOpenRouter(req, res) {
+async function handleApi(req, res, handler) {
   if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
     res.writeHead(400).end("POST JSON only");
     return;
   }
-  const init = openRouterRequest(process.env, await readBody(req));
+  let body;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    res.writeHead(err.status ?? 400, { Connection: "close" }).end(String(err.message ?? err));
+    return;
+  }
+  await handler(body, res);
+}
+
+async function proxyOpenRouter(body, res) {
+  const init = openRouterRequest(process.env, body);
   if (!init) {
     res.writeHead(503).end("Set OPENROUTER_API_KEY in .env");
     return;
@@ -79,18 +90,14 @@ async function proxyOpenRouter(req, res) {
 const MAX_CUES = 400;
 const MAX_CUE_CHARS = 400;
 
-async function recordVoice(req, res) {
-  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
-    res.writeHead(400).end("POST JSON only");
-    return;
-  }
+async function recordVoice(body, res) {
   const env = voiceEnv(process.env);
   if (!env) {
     res.writeHead(503).end("Set ELEVENLABS_API_KEY and VOICE_ID in .env");
     return;
   }
   try {
-    const texts = JSON.parse(await readBody(req)).texts;
+    const texts = JSON.parse(body).texts;
     if (!Array.isArray(texts) || texts.length > MAX_CUES || texts.some((t) => typeof t !== "string" || t.length > MAX_CUE_CHARS)) {
       res.writeHead(400).end("texts must be a list of short strings");
       return;
@@ -104,19 +111,9 @@ async function recordVoice(req, res) {
   }
 }
 
-async function readBody(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return Buffer.concat(chunks).toString();
-}
-
-async function saveRideFile(req, res) {
-  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
-    res.writeHead(400).end("POST JSON only");
-    return;
-  }
+async function saveRideFile(body, res) {
   try {
-    const entry = saveClass(JSON.parse(await readBody(req)));
+    const entry = saveClass(JSON.parse(body));
     res.writeHead(200, { "Content-Type": TYPES[".json"] });
     res.end(JSON.stringify(entry));
   } catch (err) {
@@ -124,13 +121,9 @@ async function saveRideFile(req, res) {
   }
 }
 
-async function saveFinishedRide(req, res) {
-  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
-    res.writeHead(400).end("POST JSON only");
-    return;
-  }
+async function saveFinishedRide(body, res) {
   try {
-    const entry = saveRideRecord(JSON.parse(await readBody(req)));
+    const entry = saveRideRecord(JSON.parse(body));
     res.writeHead(200, { "Content-Type": TYPES[".json"] });
     res.end(JSON.stringify(entry));
   } catch (err) {

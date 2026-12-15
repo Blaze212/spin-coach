@@ -22,6 +22,31 @@ export function mergeRides(local, fromFiles) {
   return [...local, ...saved.filter((r) => !ids.has(r.id))].sort((a, b) => b.startedAt - a.startedAt);
 }
 
+export async function saveFinished(rec, { saveLocal, saveFile }) {
+  const errors = [];
+  try {
+    saveLocal(rec);
+  } catch (err) {
+    errors.push(err);
+  }
+  try {
+    await saveFile(rec);
+  } catch (err) {
+    errors.push(err);
+  }
+  if (errors.length < 2) return { review: true, error: null };
+  return { review: false, error: errors.map((e) => e.message ?? String(e)).join(" / ") };
+}
+
+export async function openRide(rides, id, load) {
+  const chosen = rides.find((r) => r.id === id);
+  for (const entry of chosen ? [chosen, ...rides.filter((r) => r !== chosen)] : rides) {
+    const rec = await load(entry);
+    if (rec) return rec;
+  }
+  return null;
+}
+
 export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {
   return {
     id: `${startedAt}`,
