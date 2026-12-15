@@ -52,7 +52,7 @@ While the bike is connected, the ride saves one reading per second. When the las
 
 ## Intervals
 
-A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, "restSec": 10, "rounds": 8 }`. The Ride page then shows a countdown with the round number, and beeps at each change plus a 3-2-1 before every work period. The song's cadence and gear are the targets during work only. Before the first round, between rounds and after the last, the cadence target drops to 75–85. When the rest is 20 seconds or more, the countdown says Sprint/Recover and the gear target drops to recovery (flat road −3 to −1). Shorter rests, like a Tabata's 10 seconds, say Work/Rest and keep the gear. The dial, the gear target, the bike nudges and Review all follow the switch. Nudges start their 8 seconds over at each switch and stay quiet in the last 5 seconds of a period. A sprint song saved without intervals keeps one target for the whole song.
+A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, "restSec": 10, "rounds": 8 }`. The Ride page then shows a countdown with the round number, and beeps at each change plus a 3-2-1 before every work period. The song's cadence and gear are the targets during work only. Before the first round and after the last, the targets drop to recovery: 75–85 RPM at flat road −3 to −1. Between rounds the cadence target drops to 75–85 too. When the rest is 20 seconds or more, the countdown says Sprint/Recover and the gear target drops to recovery as well. Shorter rests, like a Tabata's 10 seconds, say Work/Rest and keep the gear. The dial, the gear target, the bike nudges and Review all follow the switch. Nudges start their 8 seconds over at each switch and stay quiet in the last 5 seconds of a period. A sprint song saved without intervals keeps one target for the whole song.
 
 ## Sprints and tempo
 
@@ -61,7 +61,7 @@ A template sprint song is a set of short efforts at 100–115 RPM in flat road +
 ## Cues
 
 - **Templates** (default): a rule-based class plan built from your chosen style and intensity.
-- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, plus an intervals block for each sprint song, using JSON schema output.
+- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, plus an intervals block for each sprint song, using JSON schema output. Intervals are kept only on sprint songs with 15–60 second sprints and at least 10 seconds of rest, and rounds are cut so the last sprint ends inside the song. A sprint song with no usable intervals gets the template set for the chosen intensity. On interval songs, a cue at the start of a sprint is never dropped for a cue just before it.
 
 ## Files
 

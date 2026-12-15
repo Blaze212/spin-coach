@@ -14,6 +14,7 @@ import {
   rideToFile,
   shuffle,
   spaceCues,
+  sprintIntervals,
   targetsFor,
   totalMs,
   trimToLength,
@@ -240,7 +241,7 @@ test("RIDE_SCHEMA lets the AI pick tempo and give a sprint its intervals", () =>
   assert.equal(item.properties.intervals.additionalProperties, false);
 });
 
-test("normalizeRide keeps tempo and a sprint's intervals, and loads an old sprint without them", () => {
+test("normalizeRide keeps tempo and a sprint's intervals, and gives an AI sprint without them the template set", () => {
   const seg = (index, phase, intervals) => ({ index, phase, cadenceMin: 100, cadenceMax: 110, gearOffsetMin: 2, gearOffsetMax: 3, cues: [], intervals });
   const raw = { tracks: [seg(0, "tempo", null), seg(1, "sprint", { startSec: 20, workSec: 30, restSec: 45, rounds: 2 }), seg(2, "sprint")] };
   const ride = normalizeRide(raw, tracks, "ai", 10);
@@ -248,7 +249,63 @@ test("normalizeRide keeps tempo and a sprint's intervals, and loads an old sprin
   assert.equal(ride.tracks[0].intervals, null);
   assert.deepEqual(ride.tracks[1].intervals, { startSec: 20, workSec: 30, restSec: 45, rounds: 2 });
   assert.equal(ride.tracks[2].phase, "sprint");
-  assert.equal(ride.tracks[2].intervals, null);
+  assert.deepEqual(ride.tracks[2].intervals, sprintIntervals(200, 2));
+});
+
+const aiSprint = (intervals, phase = "sprint", cues = []) => ({ tracks: [{ index: 0, phase, cadenceMin: 100, cadenceMax: 115, gearOffsetMin: 2, gearOffsetMax: 4, cues, intervals }] });
+const aiIntervals = (intervals, phase, intensity = 2) => normalizeRide(aiSprint(intervals, phase), [fourMin], "ai", 10, intensity).tracks[0].intervals;
+
+test("normalizeRide keeps AI intervals only on sprint songs", () => {
+  assert.equal(aiIntervals({ startSec: 20, workSec: 30, restSec: 45, rounds: 2 }, "tempo"), null);
+  assert.deepEqual(aiIntervals({ startSec: 20, workSec: 30, restSec: 45, rounds: 2 }), { startSec: 20, workSec: 30, restSec: 45, rounds: 2 });
+});
+
+test("normalizeRide caps AI rounds so the last sprint ends inside the song", () => {
+  const iv = aiIntervals({ startSec: 20, workSec: 20, restSec: 40, rounds: 1e9 });
+  assert.equal(iv.rounds, 4);
+  assert.ok(iv.startSec + iv.rounds * 60 - 40 <= 240);
+});
+
+test("normalizeRide replaces unusable AI intervals with the template set for the intensity", () => {
+  const template = { 2: sprintIntervals(240, 2), 3: sprintIntervals(240, 3) };
+  assert.deepEqual(aiIntervals({ startSec: 20, workSec: 5, restSec: 40, rounds: 3 }), template[2]);
+  assert.deepEqual(aiIntervals({ startSec: 20, workSec: 90, restSec: 40, rounds: 3 }), template[2]);
+  assert.deepEqual(aiIntervals({ startSec: 20, workSec: 20, restSec: 5, rounds: 3 }), template[2]);
+  assert.deepEqual(aiIntervals({ startSec: 900, workSec: 20, restSec: 40, rounds: 3 }), template[2]);
+  assert.deepEqual(aiIntervals({ startSec: -5, workSec: 20, restSec: 40, rounds: 3 }), template[2]);
+  assert.deepEqual(aiIntervals("lots"), template[2]);
+  assert.deepEqual(aiIntervals(null), template[2]);
+  assert.deepEqual(aiIntervals(null, "sprint", 3), template[3]);
+});
+
+test("a saved sprint without intervals still loads without them", () => {
+  const ride = rideFromFile({ tracks: [{ ...aiSprint(undefined).tracks[0], uri: "spotify:track:x", durationMs: 240_000 }] }, 10);
+  assert.equal(ride.tracks[0].intervals, null);
+});
+
+test("an AI Tabata keeps every Go cue even when a recover cue sits 10 seconds before it", () => {
+  const cues = [{ atSec: 2, text: "Tabata." }];
+  for (let k = 0; k < 8; k++) {
+    cues.push({ atSec: 15 + k * 30, text: "Go!" });
+    if (k < 7) cues.push({ atSec: 35 + k * 30, text: "Rest." });
+  }
+  const tabata = { startSec: 15, workSec: 20, restSec: 10, rounds: 8 };
+  const track = normalizeRide(aiSprint(tabata, "sprint", cues), [{ ...fourMin, durationMs: 258_000 }], "ai", 10).tracks[0];
+  assert.deepEqual(track.intervals, tabata);
+  assert.deepEqual(track.cues.filter((c) => c.text === "Go!").map((c) => c.atSec), [15, 45, 75, 105, 135, 165, 195, 225]);
+  assert.ok(track.cues.every((c, i) => !i || c.atSec - track.cues[i - 1].atSec >= 12));
+});
+
+test("buildPrompt cues only the sprints on short rests and lets sprint songs have one cue per sprint", () => {
+  const [system] = buildPrompt(tracks, {});
+  assert.match(system.content, /rest is under 20 seconds, cue only the sprints/);
+  assert.match(system.content, /one cue per sprint/);
+});
+
+test("a template sprint song too short for a set gets plain sprint wording", () => {
+  const short = sprintRide(2, [tracks[0], { ...fourMin, durationMs: 60_000 }, tracks[3]]).tracks[1];
+  assert.match(short.cues[0].text, /^Sprint\b/);
+  assert.doesNotMatch(short.cues[0].text, /burst|easy spinning|between/);
 });
 
 test("formatDuration pads seconds", () => {

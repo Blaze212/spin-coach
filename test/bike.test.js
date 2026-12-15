@@ -135,6 +135,11 @@ test("no nudge with under five seconds left in a work or rest period", () => {
   assert.deepEqual(intervalRide(rest), []);
 });
 
+test("the tail of a sprint song after the last round still nudges", () => {
+  const tail = Array.from({ length: 10 }, () => ({ reading: at(80, 13), track: sprintRest, period: { key: "done:3", leftMs: 50_000 } }));
+  assert.deepEqual(intervalRide(tail), [[SUSTAIN_MS, "You're in gear 13. Drop to 9."]]);
+});
+
 test("needsRewatch restarts a stopped watch or one that has gone quiet", () => {
   const now = 100_000;
   assert.equal(needsRewatch({ watching: false, lastAt: now - 100, startedAt: now - 1000, now }), true);

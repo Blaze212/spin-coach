@@ -84,10 +84,11 @@ export function nextGearChange(steps, sec) {
 
 export function targetsAt(track, steps, sec, base) {
   const now = track.intervals ? intervalAt(track.intervals, sec) : null;
-  const period = now ? { key: `${now.phase}:${now.round}`, leftMs: now.remaining * 1000 } : null;
+  const leftMs = now?.phase === "done" ? track.durationMs - sec * 1000 : now?.remaining * 1000;
+  const period = now ? { key: `${now.phase}:${now.round}`, leftMs } : null;
   if (!now || now.phase === "work") return { cadence: track.cadence, gear: track.gear, steps, period };
   const cadence = PHASES.recovery.cadence;
-  if (track.intervals.restSec < SHORT_REST_SEC) return { cadence, gear: track.gear, steps, period };
+  if (now.phase === "rest" && track.intervals.restSec < SHORT_REST_SEC) return { cadence, gear: track.gear, steps, period };
   const gear = toGears(PHASES.recovery.gear, base);
   return { cadence, gear, steps: [{ atSec: 0, gear: gear[0] }], period };
 }

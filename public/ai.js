@@ -28,7 +28,7 @@ export async function generateRide(tracks, opts, { apiKey, model }) {
   const data = await res.json();
   const content = data.choices?.[0]?.message?.content;
   if (!content) throw new Error("OpenRouter returned no content");
-  const ride = normalizeRide(JSON.parse(content), tracks, "ai", opts.baseGear);
+  const ride = normalizeRide(JSON.parse(content), tracks, "ai", opts.baseGear, opts.intensity);
   ride.model = data.model ?? model;
   return ride;
 }

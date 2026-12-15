@@ -130,3 +130,23 @@ test("targetsAt names the period and how long is left in it", () => {
   assert.deepEqual(targetsAt(sprintSong, steps, startSec + 5, 10).period, { key: "work:1", leftMs: (workSec - 5) * 1000 });
   assert.equal(targetsAt(sprintSong, steps, startSec + workSec, 10).period.key, "rest:1");
 });
+
+test("after the last sprint, nudges count the time left in the song", () => {
+  const steps = gearSteps(sprintSong, 10);
+  const { startSec, workSec, restSec, rounds } = sprintSong.intervals;
+  const end = startSec + rounds * (workSec + restSec) - restSec;
+  const done = targetsAt(sprintSong, steps, end + 5, 10).period;
+  assert.equal(done.key.split(":")[0], "done");
+  assert.equal(done.leftMs, (240 - end - 5) * 1000);
+  assert.equal(targetsAt(sprintSong, steps, 5, 10).period.leftMs, (startSec - 5) * 1000);
+});
+
+test("a Tabata's get-ready and finish use full recovery targets, only its rests keep the gear", () => {
+  const tabata = saturday.tracks[10];
+  const steps = gearSteps(tabata, 10);
+  const before = targetsAt(tabata, steps, 5, 10);
+  assert.deepEqual([before.cadence, before.gear], [[75, 85], [7, 9]]);
+  const done = targetsAt(tabata, steps, 250, 10);
+  assert.deepEqual([done.cadence, done.gear], [[75, 85], [7, 9]]);
+  assert.equal(targetGearText(done, done.steps, 250), "7–9");
+});
