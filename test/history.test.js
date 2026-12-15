@@ -30,8 +30,9 @@ test("listRides survives junk in storage", () => {
 
 test("rideRecord keeps only what the review needs", () => {
   const ride = { title: "T", tracks: [{ name: "A", artist: "B", uri: "x", phase: "climb", label: "Hill", durationMs: 1000, cadence: [60, 70], gear: [16, 18], cues: [{ atSec: 1, text: "hi" }] }] };
-  const rec = rideRecord(ride, { ftp: 220, baseGear: 10, startedAt: 5, steps: [[{ atSec: 0, gear: 16 }]] });
+  const rec = rideRecord(ride, { ftp: 220, maxHr: 192, baseGear: 10, startedAt: 5, steps: [[{ atSec: 0, gear: 16 }]] });
   assert.equal(rec.id, "5");
+  assert.equal(rec.maxHr, 192);
   assert.equal(rec.tracks[0].cues, undefined);
   assert.deepEqual(rec.tracks[0].steps, [{ atSec: 0, gear: 16 }]);
   assert.deepEqual(rec.samples, []);

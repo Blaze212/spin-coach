@@ -9,8 +9,8 @@ import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, sa
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
 import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
-import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
-import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
+import { DEFAULT_FTP, DEFAULT_MAX_HR, HR_ZONES, ZONES, ftpPct, hasRecent, hrZoneIndex, parseMaxHr, workKj, zoneIndex } from "./metrics.js";
+import { HR_ZONE_COLORS, ZONE_COLORS, cadenceDial, hrBar, powerDial, recentGraph } from "./dials.js";
 import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, rideSample, saveFinished, saveRide } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
@@ -144,6 +144,12 @@ function bindSetup() {
     e.target.value = ftp();
     renderLive();
   });
+  showMaxHr();
+  $("max-hr").addEventListener("change", (e) => {
+    prefs.set("max_hr", String(parseMaxHr(e.target.value) ?? ""));
+    showMaxHr();
+    renderLive();
+  });
   $("test-voice").addEventListener("click", () => enqueue({ id: "test", text: testLine() }));
 }
 
@@ -156,6 +162,15 @@ function testLine() {
 function ftp() {
   const v = Number(prefs.get("ftp"));
   return v >= 50 && v <= 600 ? v : DEFAULT_FTP;
+}
+
+function maxHr() {
+  return parseMaxHr(prefs.get("max_hr")) ?? DEFAULT_MAX_HR;
+}
+
+function showMaxHr() {
+  $("max-hr").value = maxHr();
+  $("max-hr-hint").classList.toggle("hidden", parseMaxHr(prefs.get("max_hr")) != null);
 }
 
 function setRiding(on) {
@@ -416,7 +431,7 @@ async function startRide() {
     state.positionMs = 0;
     state.ivPrev = null;
     state.finished = false;
-    state.record = rideRecord(state.ride, { ftp: ftp(), baseGear: state.ride.baseGear, startedAt: Date.now(), steps: state.steps });
+    state.record = rideRecord(state.ride, { ftp: ftp(), maxHr: maxHr(), baseGear: state.ride.baseGear, startedAt: Date.now(), steps: state.steps });
     state.beepCtx ??= new AudioContext();
     await state.beepCtx.resume();
     state.transport = await makeTransport();
@@ -824,9 +839,24 @@ function renderLive() {
   const hr = heartRateNow(isShowable);
   $("hr").textContent = hr?.bpm ?? "--";
   $("hr-source").textContent = hr?.source ?? "";
+  renderHeartRateZone(hr?.bpm ?? null);
   const samples = state.record?.samples ?? [];
   $("kj").textContent = workKj(samples);
-  $("graph").innerHTML = state.ride && riding ? recentGraph(samples, rideElapsed(index, state.positionMs), f) : "";
+  const nowT = state.ride && riding ? rideElapsed(index, state.positionMs) : null;
+  $("graph").innerHTML = nowT == null ? "" : recentGraph(samples, nowT, f, maxHr());
+  $("hr-legend").classList.toggle("hidden", nowT == null || !hasRecent(samples, nowT, "h"));
+}
+
+function renderHeartRateZone(bpm) {
+  const zone = bpm == null ? null : hrZoneIndex(bpm, maxHr());
+  const color = zone == null ? "" : HR_ZONE_COLORS[zone];
+  $("hr-zone").textContent = zone == null ? "" : `Zone ${zone + 1} · ${HR_ZONES[zone].name}`;
+  $("hr-zone").style.color = color;
+  $("hr-meter").classList.toggle("hidden", zone == null);
+  $("hr-bar").innerHTML = hrBar(bpm, maxHr());
+  $("hr-bar-bpm").textContent = bpm ?? "--";
+  $("hr-bar-zone").textContent = zone == null ? "" : `Z${zone + 1}`;
+  $("hr-bar-zone").style.color = color;
 }
 
 function setState(id, value) {

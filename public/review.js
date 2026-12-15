@@ -1,6 +1,6 @@
 import { copyMissingRides, fetchRideIndex, listRides, mergeRides, openRide, postRideFile, rejectedNote } from "./history.js";
-import { ZONES, coachNote, previousRide, summarize } from "./metrics.js";
-import { ZONE_COLORS, reviewChart } from "./dials.js";
+import { HR_ZONES, ZONES, coachNote, previousRide, summarize } from "./metrics.js";
+import { HR_ZONE_COLORS, ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
 import { formatDuration } from "./ride.js";
 
@@ -9,6 +9,7 @@ const KEYS = {
   gear: "blocks = target gear · line = your gear",
   power: "line = your power · dashed = FTP",
   cadence: "bands = target cadence · line = your cadence",
+  hr: "line = your heart rate · top = your max heart rate",
 };
 
 function storage() {
@@ -63,6 +64,13 @@ function stat(label, value, unit) {
   return el("div", { className: "card" }, el("small", { textContent: label }), el("b", {}, value == null ? "--" : String(value), " ", el("span", { textContent: unit })));
 }
 
+function zoneSummary(barId, keyId, mins, zones, colors) {
+  $(barId).replaceChildren(
+    ...mins.map((min, i) => Object.assign(el("div"), { style: `flex: ${min} 1 0; background: ${colors[i]}`, title: `Zone ${i + 1} · ${zones[i].name}: ${min} min` })),
+  );
+  $(keyId).replaceChildren(...mins.map((min, i) => el("span", {}, Object.assign(el("i"), { style: `background: ${colors[i]}` }), `Z${i + 1} ${min}m`)));
+}
+
 function renderChart() {
   $("chart").innerHTML = reviewChart(record, metric);
   $("key").textContent = KEYS[metric];
@@ -83,6 +91,9 @@ function render() {
     vs.textContent = `${diff >= 0 ? "+" : "−"}${Math.abs(diff)} kJ vs your last ride`;
   }
 
+  const hasHr = sum.hrZoneMin != null;
+  $("hr-tab").classList.toggle("hidden", !hasHr);
+  if (!hasHr && metric === "hr") metric = "gear";
   renderChart();
   const used = new Set(record.tracks.map(rideType));
   $("legend").replaceChildren(
@@ -101,12 +112,9 @@ function render() {
     stat("Distance", sum.distance, record.distanceUnit ?? "mi"),
   );
 
-  $("zonebar").replaceChildren(
-    ...sum.zoneMin.map((min, i) => Object.assign(el("div"), { style: `flex: ${min} 1 0; background: ${ZONE_COLORS[i]}`, title: `Zone ${i + 1} · ${ZONES[i].name}: ${min} min` })),
-  );
-  $("zonekey").replaceChildren(
-    ...sum.zoneMin.map((min, i) => el("span", {}, Object.assign(el("i"), { style: `background: ${ZONE_COLORS[i]}` }), `Z${i + 1} ${min}m`)),
-  );
+  zoneSummary("zonebar", "zonekey", sum.zoneMin, ZONES, ZONE_COLORS);
+  $("hr-zones").classList.toggle("hidden", !hasHr);
+  if (hasHr) zoneSummary("hr-zonebar", "hr-zonekey", sum.hrZoneMin, HR_ZONES, HR_ZONE_COLORS);
   $("gear-on").textContent = sum.gearOnPct == null ? "--" : `${sum.gearOnPct}%`;
   $("cad-on").textContent = sum.cadenceOnPct == null ? "--" : `${sum.cadenceOnPct}%`;
   $("note").textContent = coachNote(sum);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cadenceDial, powerDial, recentGraph, reviewChart, tracePath } from "../public/dials.js";
+import { HR_COLOR, HR_ZONE_COLORS, ZONE_COLORS, cadenceDial, hrBar, powerDial, recentGraph, reviewChart, tracePath } from "../public/dials.js";
 
 test("cadenceDial draws the target band and a needle only with a reading", () => {
   assert.equal((cadenceDial(null, [65, 75]).match(/<path/g) ?? []).length, 2);
@@ -37,4 +37,44 @@ test("the Review cadence band follows the target for each moment of a climb", ()
   assert.deepEqual(tops, [y(70), y(65), y(70)]);
   const old = { ...climb, standing: undefined };
   assert.equal((reviewChart({ ftp: 200, baseGear: 10, samples: [], tracks: [old] }, "cadence").match(/<rect/g) ?? []).length, 1);
+});
+
+const hrLines = (svg) => [...svg.matchAll(new RegExp(`<polyline points="([^"]+)" fill="none" stroke="${HR_COLOR}"`, "g"))].map((m) => m[1]);
+const ride = (hs) => hs.map((h, k) => ({ t: k * 1000, i: 0, s: k, p: 150, c: 80, g: 10, h }));
+
+test("recentGraph draws no heart rate line when the samples have none", () => {
+  const svg = recentGraph(ride([null, null, null]), 2000, 200, 185);
+  assert.equal(hrLines(svg).length, 0);
+  assert.equal(svg, recentGraph(ride([null, null, null]), 2000, 200));
+  assert.doesNotMatch(svg, new RegExp(HR_COLOR));
+});
+
+test("recentGraph draws heart rate from 60 bpm at the bottom to max heart rate at the top", () => {
+  assert.deepEqual(hrLines(recentGraph(ride([60, 185]), 1000, 200)), ["877.1,150.0 880.0,10.0"]);
+  assert.deepEqual(hrLines(recentGraph(ride([60, 200, 230]), 2000, 200, 200)), ["874.1,150.0 877.1,10.0 880.0,10.0"]);
+});
+
+test("recentGraph breaks the heart rate line at a missing reading instead of drawing to 0", () => {
+  const lines = hrLines(recentGraph(ride([120, 121, null, 130, 131]), 4000, 200, 185));
+  assert.equal(lines.length, 2);
+  for (const l of lines) assert.doesNotMatch(l, /,150\.0/);
+});
+
+test("hrBar lights only the current heart rate zone, in its zone color", () => {
+  assert.equal(HR_ZONE_COLORS.length, 5);
+  assert.deepEqual(HR_ZONE_COLORS, [ZONE_COLORS[0], ZONE_COLORS[1], ZONE_COLORS[3], ZONE_COLORS[5], ZONE_COLORS[6]]);
+  const svg = hrBar(160, 200);
+  assert.equal((svg.match(/fill-opacity="1"/g) ?? []).length, 1);
+  assert.match(svg, new RegExp(`fill="${HR_ZONE_COLORS[3]}" fill-opacity="1"`));
+  assert.match(svg, /<line/);
+  assert.equal((hrBar(null, 200).match(/fill-opacity="1"/g) ?? []).length, 0);
+  assert.doesNotMatch(hrBar(null, 200), /<line/);
+});
+
+test("the Review heart rate chart scales to max heart rate and breaks at missing readings", () => {
+  const record = { ftp: 200, baseGear: 10, maxHr: 200, samples: ride([60, 200, null, 130]), tracks: [{ phase: "flat", durationMs: 4000, cadence: [85, 95], steps: [{ atSec: 0, gear: 10 }] }] };
+  const d = reviewChart(record, "hr").match(/<path d="([^"]+)"/)[1];
+  assert.equal(d, "M0.0 250.0 L304.0 20.0 M912.0 135.0");
+  const old = { ...record, maxHr: undefined, samples: ride([185, 186]) };
+  assert.match(reviewChart(old, "hr"), /<path d="M0\.0 20\.0 L304\.0 20\.0"/);
 });

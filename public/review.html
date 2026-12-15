@@ -96,6 +96,7 @@
           <button data-metric="gear" aria-pressed="true">Gear</button>
           <button data-metric="power" aria-pressed="false">Power</button>
           <button data-metric="cadence" aria-pressed="false">Cadence</button>
+          <button id="hr-tab" data-metric="hr" aria-pressed="false" class="hidden">Heart rate</button>
           <span id="key" class="key"></span>
         </div>
         <div class="chart"><svg id="chart" viewBox="0 0 1216 250" preserveAspectRatio="none" role="img" aria-label="Your ride against the targets"></svg></div>
@@ -109,6 +110,11 @@
               <small>Time in power zones</small>
               <div id="zonebar" class="zonebar"></div>
               <div id="zonekey" class="zonekey"></div>
+            </div>
+            <div id="hr-zones" class="card hidden">
+              <small>Time in heart rate zones</small>
+              <div id="hr-zonebar" class="zonebar"></div>
+              <div id="hr-zonekey" class="zonekey"></div>
             </div>
             <div class="pair">
               <div class="card"><small>Gear on target</small><b id="gear-on">--</b></div>

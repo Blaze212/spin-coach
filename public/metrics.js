@@ -12,6 +12,14 @@ export const ZONES = [
   { from: 150, name: "Neuromuscular" },
 ];
 export const ZONE_MAX_PCT = 200;
+export const DEFAULT_MAX_HR = 185;
+export const HR_ZONES = [
+  { from: 50, name: "Very light" },
+  { from: 60, name: "Light" },
+  { from: 70, name: "Moderate" },
+  { from: 80, name: "Hard" },
+  { from: 90, name: "Maximum" },
+];
 export const WINDOW_MS = 5 * 60_000;
 const MAX_GAP_SEC = 5;
 const MIN_SONG_SAMPLES = 30;
@@ -23,6 +31,25 @@ export function ftpPct(power, ftp) {
 export function zoneIndex(power, ftp) {
   const pct = (power / ftp) * 100;
   return ZONES.reduce((found, z, i) => (pct >= z.from ? i : found), 0);
+}
+
+export function hrPct(bpm, maxHr) {
+  return Math.round((bpm / maxHr) * 100);
+}
+
+export function hrZoneIndex(bpm, maxHr) {
+  const pct = (bpm / maxHr) * 100;
+  return HR_ZONES.reduce((found, z, i) => (pct >= z.from ? i : found), 0);
+}
+
+export function parseMaxHr(raw) {
+  if (raw == null || raw === "") return null;
+  const v = Math.round(Number(raw));
+  return v >= 100 && v <= 230 ? v : null;
+}
+
+export function hasRecent(samples, nowT, key) {
+  return samples.some((s) => s.t >= nowT - WINDOW_MS && s[key] != null);
 }
 
 export function dialAngle(value, lo, hi) {
@@ -95,7 +122,9 @@ function songSummary(track, samples, base) {
 export function summarize(record) {
   const { samples, tracks, ftp } = record;
   const base = record.baseGear ?? DEFAULT_BASE;
+  const maxHr = record.maxHr ?? DEFAULT_MAX_HR;
   const zoneSec = ZONES.map(() => 0);
+  const hrSec = HR_ZONES.map(() => 0);
   let gearHits = 0;
   let gearTotal = 0;
   let cadHits = 0;
@@ -105,6 +134,7 @@ export function summarize(record) {
     if (!track) return;
     const dt = i ? Math.min(MAX_GAP_SEC, (s.t - samples[i - 1].t) / 1000) : 0;
     if (s.p != null && dt > 0) zoneSec[zoneIndex(s.p, ftp)] += dt;
+    if (s.h != null && dt > 0) hrSec[hrZoneIndex(s.h, maxHr)] += dt;
     const diff = sampleDiff(s, track, base);
     if (diff != null) {
       gearTotal += 1;
@@ -128,6 +158,7 @@ export function summarize(record) {
     maxHr: hrs.length ? Math.max(...hrs) : null,
     distance: distances.length > 1 ? +(distances.at(-1) - distances[0]).toFixed(1) : null,
     zoneMin: zoneSec.map((sec) => Math.round(sec / 60)),
+    hrZoneMin: hrs.length ? hrSec.map((sec) => Math.round(sec / 60)) : null,
     gearOnPct: pct(gearHits, gearTotal),
     cadenceOnPct: pct(cadHits, cadTotal),
     songs: tracks.map((t, i) => songSummary(t, samples.filter((s) => s.i === i), base)),

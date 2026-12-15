@@ -111,7 +111,14 @@
       .graph-legend { display: flex; gap: 16px; font-size: 12px; align-items: baseline; }
       .graph-legend .pw { color: var(--power-line); }
       .graph-legend .cd { color: var(--cadence-line); }
-      #graph { width: 100%; height: 140px; }
+      .graph-legend .hrl { color: var(--hr-line); }
+      .graph-body { display: flex; gap: 12px; }
+      #graph { width: 100%; height: 140px; flex: 1; min-width: 0; }
+      .hr-meter { width: 44px; height: 140px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .hr-meter b { font-size: 16px; font-variant-numeric: tabular-nums; }
+      .hr-meter span { font-size: 12px; font-weight: 700; }
+      #hr-bar { width: 24px; flex: 1; min-height: 0; border-radius: 4px; }
+      #hr-zone { display: block; }
       .tiles { width: 200px; display: flex; flex-direction: column; gap: 10px; }
       .tiles .card { flex: 1; }
       .tiles b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
@@ -201,6 +208,9 @@
           <label for="ftp">FTP in watts</label>
           <input id="ftp" type="number" min="50" max="600" value="200" />
           <div class="hint">Your one-hour best power. It sets the seven power zones on the gauge and the review.</div>
+          <label for="max-hr">Max heart rate in bpm</label>
+          <input id="max-hr" type="number" min="100" max="230" value="185" />
+          <div id="max-hr-hint" class="hint">Set your max heart rate for accurate zones.</div>
           <div id="bike-error" class="error"></div>
         </section>
 
@@ -341,11 +351,18 @@
 
           <div class="rs-row">
             <div class="card graph-card">
-              <div class="graph-legend"><small>Last 5 min</small><span class="pw">— power</span><span class="cd">— cadence</span></div>
-              <svg id="graph" viewBox="0 0 880 150" preserveAspectRatio="none" role="img" aria-label="Power and cadence over the last five minutes"></svg>
+              <div class="graph-legend"><small>Last 5 min</small><span class="pw">— power</span><span class="cd">— cadence</span><span id="hr-legend" class="hrl hidden">— heart rate</span></div>
+              <div class="graph-body">
+                <svg id="graph" viewBox="0 0 880 150" preserveAspectRatio="none" role="img" aria-label="Power and cadence over the last five minutes"></svg>
+                <div id="hr-meter" class="hr-meter hidden">
+                  <b id="hr-bar-bpm">--</b>
+                  <svg id="hr-bar" viewBox="0 0 24 150" preserveAspectRatio="none" role="img" aria-label="Heart rate zone bar"></svg>
+                  <span id="hr-bar-zone"></span>
+                </div>
+              </div>
             </div>
             <div class="tiles">
-              <div class="card"><small>Heart rate</small><b id="hr">--</b><span id="hr-source" class="muted"></span></div>
+              <div class="card"><small>Heart rate</small><b id="hr">--</b><span id="hr-source" class="muted"></span><span id="hr-zone" class="state"></span></div>
               <div class="card"><small>Total work</small><b id="kj">0</b></div>
             </div>
           </div>

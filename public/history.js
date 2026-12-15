@@ -100,12 +100,13 @@ export async function postRideFile(rec, fetchFn = fetch) {
   if (!res.ok) throw Object.assign(new Error(await res.text()), { status: res.status });
 }
 
-export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {
+export function rideRecord(ride, { ftp, maxHr, baseGear, startedAt, steps }) {
   return {
     id: `${startedAt}`,
     title: ride.title,
     startedAt,
     ftp,
+    maxHr,
     baseGear,
     tracks: ride.tracks.map((t, i) => ({
       name: t.name,

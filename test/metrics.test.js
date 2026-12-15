@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arcPath, coachNote, dialAngle, ftpPct, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
+import { DEFAULT_MAX_HR, HR_ZONES, arcPath, coachNote, dialAngle, ftpPct, hasRecent, hrPct, hrZoneIndex, parseMaxHr, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
 
 test("zoneIndex uses the seven Coggan power zones", () => {
   assert.equal(zoneIndex(100, 200), 0);
@@ -92,4 +92,39 @@ test("previousRide finds the last ride of the same class", () => {
   const history = [record, { id: "1", title: "Test ride", startedAt: 1 }, { id: "0", title: "Other", startedAt: 0 }];
   assert.equal(previousRide(history, record).id, "1");
   assert.equal(previousRide(history, history[1]), null);
+});
+
+test("hrZoneIndex uses five zones as a percent of max heart rate", () => {
+  assert.deepEqual(HR_ZONES.map((z) => z.from), [50, 60, 70, 80, 90]);
+  assert.equal(hrZoneIndex(100, 200), 0);
+  assert.equal(hrZoneIndex(119, 200), 0);
+  assert.equal(hrZoneIndex(120, 200), 1);
+  assert.equal(hrZoneIndex(140, 200), 2);
+  assert.equal(hrZoneIndex(160, 200), 3);
+  assert.equal(hrZoneIndex(180, 200), 4);
+  assert.equal(hrZoneIndex(215, 200), 4);
+  assert.equal(hrZoneIndex(70, 200), 0);
+  assert.equal(hrPct(148, 185), 80);
+});
+
+test("parseMaxHr takes a whole number from 100 to 230 bpm and nothing else", () => {
+  assert.equal(DEFAULT_MAX_HR, 185);
+  assert.equal(parseMaxHr("190"), 190);
+  assert.equal(parseMaxHr("185.6"), 186);
+  assert.equal(parseMaxHr("100"), 100);
+  assert.equal(parseMaxHr("230"), 230);
+  for (const bad of ["", null, undefined, "abc", "99", "231", "-5"]) assert.equal(parseMaxHr(bad), null);
+});
+
+test("summarize counts minutes in each heart rate zone from the ride's max heart rate", () => {
+  assert.deepEqual(summarize(record).hrZoneMin, [0, 1, 0, 1, 0]);
+  assert.deepEqual(summarize({ ...record, maxHr: 240 }).hrZoneMin, [1, 1, 0, 0, 0]);
+  const noHr = { ...record, samples: record.samples.map((s) => ({ ...s, h: null })) };
+  assert.equal(summarize(noHr).hrZoneMin, null);
+});
+
+test("hasRecent looks only at the last five minutes", () => {
+  const samples = [{ t: 0, h: 120 }, { t: 400_000, h: null }];
+  assert.equal(hasRecent(samples, 600_000, "h"), false);
+  assert.equal(hasRecent(samples, 200_000, "h"), true);
 });
