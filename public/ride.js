@@ -5,7 +5,8 @@ export const PHASES = {
   warmup: { label: "Warm up", cadence: [80, 90], gear: [-3, 0], cue: "Easy spin, get the legs moving and find your flat road" },
   endurance: { label: "Endurance", cadence: [85, 95], gear: [0, 1], cue: "Steady pace, find your rhythm and hold it" },
   climb: { label: "Climb", cadence: [60, 75], gear: [5, 8], cue: "Heavy climb, stay seated and drive through the heels" },
-  sprint: { label: "Intervals", cadence: [100, 115], gear: [2, 4], cue: "Interval song, thirty seconds on, thirty off" },
+  tempo: { label: "Tempo", cadence: [95, 105], gear: [1, 3], cue: "Tempo. Hold a high cadence, steady, the whole song" },
+  sprint: { label: "Sprints", cadence: [100, 115], gear: [2, 4], cue: "Sprints, short hard bursts with easy spinning between" },
   recovery: { label: "Recovery", cadence: [75, 85], gear: [-3, -1], cue: "Recovery, back off and breathe" },
   cooldown: { label: "Cool down", cadence: [70, 80], gear: [-6, -2], cue: "Cool down, light legs, bring the heart rate down" },
 };
@@ -15,9 +16,14 @@ const GEAR_OFFSET_LIMITS = [-8, 14];
 export const STYLES = {
   endurance: ["endurance", "endurance", "climb", "endurance", "recovery"],
   hills: ["climb", "recovery", "climb", "climb", "recovery"],
-  intervals: ["sprint", "recovery", "sprint", "endurance", "recovery"],
-  mixed: ["endurance", "climb", "recovery", "sprint", "recovery", "climb"],
+  intervals: ["sprint", "recovery", "tempo", "sprint", "recovery"],
+  mixed: ["endurance", "climb", "recovery", "sprint", "recovery", "tempo", "climb"],
 };
+
+const SPRINTS = { 1: [20, 60], 2: [20, 40], 3: [30, 45] };
+const SPRINT_LEAD_SEC = 20;
+const SPRINT_TAIL_SEC = 30;
+const SECONDS = { 15: "fifteen", 20: "twenty", 30: "thirty", 40: "forty", 45: "forty-five", 60: "sixty" };
 
 const MIN_CUE_GAP_SEC = 12;
 const LATE_WINDOW_MS = 4000;
@@ -45,11 +51,14 @@ export function fallbackRide(tracks, { style = "mixed", intensity = 2, baseGear 
     const phase = phases[i];
     const targets = targetsFor(phase, intensity, baseGear);
     const next = phases[i + 1];
+    const intervals = phase === "sprint" ? sprintIntervals(Math.floor(track.durationMs / 1000), intensity) : null;
     return {
       ...track,
       phase,
+      label: PHASES[phase].label,
       ...targets,
-      cues: templateCues(track, phase, targets, next, intensity, baseGear),
+      cues: templateCues(track, phase, targets, next, intensity, baseGear, intervals),
+      intervals,
     };
   });
   return {
@@ -61,23 +70,36 @@ export function fallbackRide(tracks, { style = "mixed", intensity = 2, baseGear 
   };
 }
 
-function templateCues(track, phase, targets, next, intensity, baseGear) {
+export function sprintIntervals(durationSec, intensity = 2) {
+  const [workSec, restSec] = SPRINTS[intensity] ?? SPRINTS[2];
+  const room = durationSec - SPRINT_LEAD_SEC - SPRINT_TAIL_SEC;
+  const rounds = Math.floor((room + restSec) / (workSec + restSec));
+  if (rounds < 1) return null;
+  const used = rounds * (workSec + restSec) - restSec;
+  return { startSec: SPRINT_LEAD_SEC + Math.floor((room - used) / 2), workSec, restSec, rounds };
+}
+
+function sprintCues({ startSec, workSec, restSec, rounds }, cadence) {
+  const go = `Go! ${capitalize(SECONDS[workSec])} seconds, push past ${cadence[0] + 10}.`;
+  return Array.from({ length: rounds }, (_, k) => startSec + k * (workSec + restSec)).flatMap((at) => [
+    { atSec: at, text: go },
+    { atSec: at + workSec, text: "Recover. Ease the gear right off, spin easy and breathe." },
+  ]);
+}
+
+function openingCue(phase, intervals, targetText) {
+  if (!intervals) return `${PHASES[phase].cue}. ${capitalize(targetText)}.`;
+  return `Sprints. ${capitalize(SECONDS[intervals.workSec])} seconds hard, ${SECONDS[intervals.restSec]} easy, watch the timer. On each sprint, ${targetText}.`;
+}
+
+function templateCues(track, phase, targets, next, intensity, baseGear, intervals) {
   const durationSec = Math.floor(track.durationMs / 1000);
   const { cadence, gearOffset } = targets;
-  const cues = [
-    {
-      atSec: 2,
-      text: `${PHASES[phase].cue}. Cadence ${cadence[0]} to ${cadence[1]}, ${spokenGear(gearOffset, baseGear)}.`,
-    },
-  ];
-  if (phase === "sprint") {
-    for (let t = 30; t < durationSec - 25; t += 30) {
-      const on = (t / 30) % 2 === 1;
-      cues.push({
-        atSec: t,
-        text: on ? `Go! Push past ${cadence[1]}, hold it for thirty.` : "And recover. Same gear, spin it out, breathe.",
-      });
-    }
+  const targetText = `cadence ${cadence[0]} to ${cadence[1]}, ${spokenGear(gearOffset, baseGear)}`;
+  const cues = [{ atSec: 2, text: openingCue(phase, intervals, targetText) }];
+  if (intervals) cues.push(...sprintCues(intervals, cadence));
+  if (phase === "tempo") {
+    cues.push({ atSec: Math.floor(durationSec / 2), text: "Halfway. Same cadence, don't let it fade." });
   }
   if (phase === "climb") {
     cues.push({ atSec: Math.floor(durationSec / 3), text: "Bump one. Shoulders down, core tight." });
@@ -112,7 +134,7 @@ export const RIDE_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["index", "phase", "cadenceMin", "cadenceMax", "gearOffsetMin", "gearOffsetMax", "cues"],
+          required: ["index", "phase", "cadenceMin", "cadenceMax", "gearOffsetMin", "gearOffsetMax", "intervals", "cues"],
           properties: {
             index: { type: "integer" },
             phase: { type: "string", enum: Object.keys(PHASES) },
@@ -120,6 +142,17 @@ export const RIDE_SCHEMA = {
             cadenceMax: { type: "integer" },
             gearOffsetMin: { type: "integer" },
             gearOffsetMax: { type: "integer" },
+            intervals: {
+              type: ["object", "null"],
+              additionalProperties: false,
+              required: ["startSec", "workSec", "restSec", "rounds"],
+              properties: {
+                startSec: { type: "integer" },
+                workSec: { type: "integer" },
+                restSec: { type: "integer" },
+                rounds: { type: "integer" },
+              },
+            },
             cues: {
               type: "array",
               items: {
@@ -145,6 +178,9 @@ export function buildPrompt(tracks, { style = "mixed", intensity = 2, notes = ""
     "You are an upbeat, concise indoor cycling coach writing a timed class script for a Keiser M3i bike with gears 1 to 24.",
     `The rider's flat road gear is ${baseGear}. Every gear is given as an offset from flat road: recovery is -3 to -1, flat road is 0, sprints are +2 to +4, hills are +5 to +8, and steep climbs start around +6 and bump one gear every 5 to 10 seconds, sometimes dropping 3 and climbing back. Never go above gear 24.`,
     "Each song in the playlist becomes one segment. Assign each a phase, a cadence range in RPM, and a gear offset range.",
+    "A sprint song is short efforts of 15 to 60 seconds at high cadence (100+ RPM) in a low to moderate gear (flat road +2 to +4), with 40 to 60 seconds of easy spinning between them. Give every sprint song an intervals block: startSec (when the first sprint starts), workSec, restSec and rounds, and make the last sprint end at least 30 seconds before the song does. Its cadence and gear ranges are the sprint targets; the app switches to recovery targets between sprints. A Tabata is a sprint song with 20 on, 10 off, 8 rounds.",
+    "A tempo song holds a high cadence, 95 to 105 RPM, at flat road +1 to +3, steady for the whole song. Use tempo, not sprint, for a long high-cadence effort. Set intervals to null on every song that isn't a sprint.",
+    "On a sprint song, cue each sprint as it starts and each recovery as it starts, at the interval times. Keep those cues short and reusable, for example 'Go! Twenty seconds, push past 110.' and 'Recover. Ease the gear right off.' Don't put round numbers or song names in them.",
     "In cues, call gears the way an instructor does: 'flat road plus six, that's gear 16', 'bump one', 'drop three'.",
     "The first song is a warm up and the last is a cool down.",
     "Write 2 to 5 spoken cues per song. atSec is seconds from the start of that song.",

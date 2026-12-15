@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gearDiff, gearFromCue, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "../public/targets.js";
-import { rideFromFile } from "../public/ride.js";
+import { gearDiff, gearFromCue, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "../public/targets.js";
+import { fallbackRide, rideFromFile } from "../public/ride.js";
 
 const saturday = rideFromFile(JSON.parse(readFileSync(new URL("../public/rides/2026-11-28-saturday-mixed.json", import.meta.url))), 10);
 
@@ -68,4 +68,65 @@ test("rideType maps phases to the five ride colors", () => {
   assert.deepEqual(saturday.tracks.map(rideType), [
     "easy", "flat", "flat", "climb", "easy", "flat", "flat", "climb", "sprint", "easy", "intervals", "climb", "sprint", "easy",
   ]);
+});
+
+test("rideType puts tempo with flat road", () => {
+  assert.equal(rideType({ phase: "tempo" }), "flat");
+});
+
+const sprintSong = fallbackRide(
+  [
+    { uri: "a", name: "A", artist: "", durationMs: 180_000 },
+    { uri: "s", name: "S", artist: "", durationMs: 240_000 },
+    { uri: "b", name: "B", artist: "", durationMs: 180_000 },
+  ],
+  { style: "intervals", intensity: 2, baseGear: 10 },
+).tracks[1];
+
+test("a sprint's work periods use the sprint targets, its recoveries the recovery targets", () => {
+  const steps = gearSteps(sprintSong, 10);
+  const { startSec, workSec } = sprintSong.intervals;
+  const work = targetsAt(sprintSong, steps, startSec + 5, 10);
+  assert.deepEqual(work.cadence, sprintSong.cadence);
+  assert.equal(targetGearText(work, work.steps, startSec + 5), "12");
+  const rest = targetsAt(sprintSong, steps, startSec + workSec + 5, 10);
+  assert.deepEqual(rest.cadence, [75, 85]);
+  assert.deepEqual(rest.gear, [7, 9]);
+  assert.equal(targetGearText(rest, rest.steps, startSec + workSec + 5), "7–9");
+  assert.equal(gearDiff(13, rest, rest.steps, startSec + workSec + 5), 4);
+  assert.equal(gearDiff(8, rest, rest.steps, startSec + workSec + 5), 0);
+});
+
+test("before the first sprint and after the last, the targets are recovery", () => {
+  const steps = gearSteps(sprintSong, 10);
+  assert.deepEqual(targetsAt(sprintSong, steps, 5, 10).gear, [7, 9]);
+  assert.deepEqual(targetsAt(sprintSong, steps, 235, 10).cadence, [75, 85]);
+});
+
+test("a Tabata's ten second rests ease the cadence but keep the gear", () => {
+  const tabata = saturday.tracks[10];
+  const steps = gearSteps(tabata, 10);
+  const work = targetsAt(tabata, steps, 20, 10);
+  assert.deepEqual(work.cadence, [95, 120]);
+  assert.equal(targetGearText(work, work.steps, 20), "13");
+  const rest = targetsAt(tabata, steps, 37, 10);
+  assert.deepEqual(rest.cadence, [75, 85]);
+  assert.equal(targetGearText(rest, rest.steps, 37), "13");
+  assert.equal(gearDiff(13, rest, rest.steps, 37), 0);
+});
+
+test("a song without intervals keeps its targets for the whole song", () => {
+  const old = saturday.tracks[8];
+  const steps = gearSteps(old, 10);
+  [0, 60, 170].forEach((sec) => {
+    const t = targetsAt(old, steps, sec, 10);
+    assert.deepEqual([t.cadence, t.gear, t.steps, t.period], [old.cadence, old.gear, steps, null]);
+  });
+});
+
+test("targetsAt names the period and how long is left in it", () => {
+  const steps = gearSteps(sprintSong, 10);
+  const { startSec, workSec } = sprintSong.intervals;
+  assert.deepEqual(targetsAt(sprintSong, steps, startSec + 5, 10).period, { key: "work:1", leftMs: (workSec - 5) * 1000 });
+  assert.equal(targetsAt(sprintSong, steps, startSec + workSec, 10).period.key, "rest:1");
 });

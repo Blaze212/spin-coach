@@ -36,7 +36,7 @@ Pressing Start hides the setup column so the ride screen fills the window. **Sho
 
 - A class bar with one block per song, colored by ride type (easy, flat/tempo, climb, intervals, sprint). Each block's height is the song's top gear.
 - The current song with its progress, what the coach just said, and the next cue with a countdown.
-- A countdown panel. In a Tabata it shows the work and rest timer. In a song where the coach calls gear changes (a staircase, for example), it counts down to the next change and shows the steps. Otherwise it shows the time left in the song.
+- A countdown panel. In a sprint song it counts down each sprint and each recovery (in a Tabata, each work and rest period). In a song where the coach calls gear changes (a staircase, for example), it counts down to the next change and shows the steps. Otherwise it shows the time left in the song.
 - A cadence dial with the target band, your gear next to the target gear, and a power gauge split into 7 zones based on your FTP.
 - Power and cadence for the last 5 minutes, plus heart rate and total work in kJ.
 
@@ -52,12 +52,16 @@ While the bike is connected, the ride saves one reading per second. When the las
 
 ## Intervals
 
-A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, "restSec": 10, "rounds": 8 }`. The Ride page then shows a Work/Rest countdown with the round number, and beeps at each change plus a 3-2-1 before every work period.
+A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, "restSec": 10, "rounds": 8 }`. The Ride page then shows a countdown with the round number, and beeps at each change plus a 3-2-1 before every work period. The song's cadence and gear are the targets during work only. Before the first round, between rounds and after the last, the cadence target drops to 75–85. When the rest is 20 seconds or more, the countdown says Sprint/Recover and the gear target drops to recovery (flat road −3 to −1). Shorter rests, like a Tabata's 10 seconds, say Work/Rest and keep the gear. The dial, the gear target, the bike nudges and Review all follow the switch. Nudges start their 8 seconds over at each switch and stay quiet in the last 5 seconds of a period. A sprint song saved without intervals keeps one target for the whole song.
+
+## Sprints and tempo
+
+A template sprint song is a set of short efforts at 100–115 RPM in flat road +2 to +4, with easy spinning between: 20 seconds on and 60 off at easy, 20 on and 40 off at moderate, 30 on and 45 off at hard. The set sits in the middle of the song, and the last sprint ends at least 30 seconds before the song does. The coach says "Go!" at each sprint and "Recover" at each recovery. A tempo song holds 95–105 RPM in flat road +1 to +3 for the whole song. The Intervals and Mixed styles use both.
 
 ## Cues
 
 - **Templates** (default): a rule-based class plan built from your chosen style and intensity.
-- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, using JSON schema output.
+- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, plus an intervals block for each sprint song, using JSON schema output.
 
 ## Files
 

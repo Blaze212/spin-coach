@@ -60,6 +60,25 @@ test("summarize totals the ride and grades each song", () => {
   assert.deepEqual(sum.songs.map((s) => [s.target, s.avgGear, s.gearOff, s.type, s.samples]), [["8", 8, 0, "easy", 60], ["16–18", 16, -1, "climb", 60]]);
 });
 
+test("Review grades a sprint's recoveries against the recovery targets", () => {
+  const sprint = {
+    name: "Go",
+    label: "Sprints",
+    phase: "sprint",
+    durationMs: 60_000,
+    cadence: [100, 115],
+    gear: [12, 14],
+    intervals: { startSec: 0, workSec: 20, restSec: 40, rounds: 1 },
+    steps: [{ atSec: 0, gear: 12, called: true }],
+  };
+  const samples = Array.from({ length: 60 }, (_, k) => (k < 20 ? { t: k * 1000, i: 0, s: k, g: 12, c: 105, p: 400 } : { t: k * 1000, i: 0, s: k, g: 8, c: 80, p: 120 }));
+  const sum = summarize({ id: "s", title: "S", startedAt: 1, ftp: 200, baseGear: 10, tracks: [sprint], samples });
+  assert.equal(sum.gearOnPct, 100);
+  assert.equal(sum.cadenceOnPct, 100);
+  assert.equal(sum.songs[0].gearOff, 0);
+  assert.equal(sum.songs[0].type, "intervals");
+});
+
 test("coachNote calls out the song that fell furthest under target", () => {
   const sum = summarize(record);
   sum.songs[1].gearOff = -3;

@@ -1,4 +1,6 @@
-import { clampGear } from "./gears.js";
+import { clampGear, toGears } from "./gears.js";
+import { SHORT_REST_SEC, intervalAt } from "./intervals.js";
+import { PHASES } from "./ride.js";
 
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14 };
 const NUM = `(\\d+|${Object.keys(WORDS).join("|")})`;
@@ -12,7 +14,7 @@ export const TYPES = {
   sprint: "Sprint",
 };
 
-const PHASE_TYPE = { warmup: "easy", recovery: "easy", cooldown: "easy", endurance: "flat", climb: "climb", sprint: "sprint" };
+const PHASE_TYPE = { warmup: "easy", recovery: "easy", cooldown: "easy", endurance: "flat", tempo: "flat", climb: "climb", sprint: "sprint" };
 
 export function rideType(track) {
   if (track.intervals) return "intervals";
@@ -78,4 +80,14 @@ export function nextGearChange(steps, sec) {
   const i = steps.findIndex((s) => s.atSec > sec);
   if (i < 0) return null;
   return { index: i, inSec: steps[i].atSec - sec, from: steps[i - 1].gear, to: steps[i].gear };
+}
+
+export function targetsAt(track, steps, sec, base) {
+  const now = track.intervals ? intervalAt(track.intervals, sec) : null;
+  const period = now ? { key: `${now.phase}:${now.round}`, leftMs: now.remaining * 1000 } : null;
+  if (!now || now.phase === "work") return { cadence: track.cadence, gear: track.gear, steps, period };
+  const cadence = PHASES.recovery.cadence;
+  if (track.intervals.restSec < SHORT_REST_SEC) return { cadence, gear: track.gear, steps, period };
+  const gear = toGears(PHASES.recovery.gear, base);
+  return { cadence, gear, steps: [{ atSec: 0, gear: gear[0] }], period };
 }

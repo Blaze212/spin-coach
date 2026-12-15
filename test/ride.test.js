@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  RIDE_SCHEMA,
   buildPrompt,
   dueCues,
   fallbackRide,
@@ -9,12 +10,15 @@ import {
   nextCue,
   normalizeRide,
   planPhases,
+  rideFromFile,
+  rideToFile,
   shuffle,
   spaceCues,
   targetsFor,
   totalMs,
   trimToLength,
 } from "../public/ride.js";
+import { gearSteps } from "../public/targets.js";
 
 const tracks = [
   { uri: "a", name: "One", artist: "X", durationMs: 120_000 },
@@ -64,12 +68,75 @@ test("fallbackRide gives every track an opening cue and a heads-up", () => {
   assert.match(ride.tracks.at(-1).cues.at(-1).text, /Great work/);
 });
 
-test("intervals alternate on and off every thirty seconds", () => {
-  const ride = fallbackRide(tracks, { style: "intervals" });
-  const sprint = ride.tracks[1];
+const fourMin = { uri: "s", name: "Sprint song", artist: "S", durationMs: 240_000 };
+const sprintRide = (intensity, songs = [tracks[0], fourMin, tracks[3]]) => fallbackRide(songs, { style: "intervals", intensity, baseGear: 10 });
+
+test("a template sprint song is short efforts with more recovery than a Tabata", () => {
+  const sprint = sprintRide(2).tracks[1];
   assert.equal(sprint.phase, "sprint");
-  assert.match(sprint.cues[1].text, /^Go!/);
-  assert.match(sprint.cues[2].text, /recover/);
+  assert.equal(sprint.label, "Sprints");
+  const { startSec, workSec, restSec, rounds } = sprint.intervals;
+  assert.ok(workSec >= 15 && workSec <= 60, `work ${workSec}`);
+  assert.ok(restSec > 10, `rest ${restSec}`);
+  assert.ok(rounds >= 2, `rounds ${rounds}`);
+  assert.ok(startSec >= 15);
+  assert.ok(startSec + rounds * (workSec + restSec) - restSec <= 240 - 30, "last sprint ends well before the song does");
+});
+
+test("sprint length and recovery follow intensity", () => {
+  const pick = (n) => {
+    const { workSec, restSec } = sprintRide(n).tracks[1].intervals;
+    return [workSec, restSec];
+  };
+  assert.deepEqual(pick(1), [20, 60]);
+  assert.deepEqual(pick(2), [20, 40]);
+  assert.deepEqual(pick(3), [30, 45]);
+});
+
+test("sprint cues call each sprint and each recovery on the interval clock", () => {
+  const sprint = sprintRide(2).tracks[1];
+  const { startSec, workSec, restSec, rounds } = sprint.intervals;
+  const starts = Array.from({ length: rounds }, (_, k) => startSec + k * (workSec + restSec));
+  const go = sprint.cues.filter((c) => /^Go!/.test(c.text));
+  const recover = sprint.cues.filter((c) => /^Recover/.test(c.text));
+  assert.deepEqual(go.map((c) => c.atSec), starts);
+  assert.deepEqual(recover.map((c) => c.atSec), starts.map((s) => s + workSec));
+  assert.equal(go[0].text, "Go! Twenty seconds, push past 110.");
+  assert.match(sprint.cues[0].text, /^Sprints\. Twenty seconds hard, forty easy/);
+});
+
+test("sprint cues reuse a few sentences and never move the gear target", () => {
+  const songs = Array.from({ length: 8 }, (_, i) => ({ ...fourMin, uri: `s${i}`, durationMs: 200_000 + i * 9_000 }));
+  const ride = fallbackRide(songs, { style: "intervals", intensity: 2, baseGear: 10 });
+  const sprints = ride.tracks.filter((t) => t.phase === "sprint");
+  const effort = new Set(sprints.flatMap((t) => t.cues.filter((c) => /^(Go|Recover)/.test(c.text)).map((c) => c.text)));
+  assert.equal(effort.size, 2);
+  sprints.forEach((t) => assert.equal(gearSteps(t, 10).length, 1, t.name));
+});
+
+test("a song too short for a sprint set gets no intervals", () => {
+  const short = { ...fourMin, durationMs: 60_000 };
+  assert.equal(sprintRide(2, [tracks[0], short, tracks[3]]).tracks[1].intervals, null);
+});
+
+test("a template sprint song saves and loads with its intervals", () => {
+  const built = sprintRide(2);
+  const loaded = rideFromFile(rideToFile(built, "Mine"), 10);
+  assert.deepEqual(loaded.tracks[1].intervals, built.tracks[1].intervals);
+});
+
+test("tempo holds a high cadence a notch above flat road for the whole song", () => {
+  assert.deepEqual(targetsFor("tempo", 2, 10), { cadence: [95, 105], gearOffset: [1, 3], gear: [11, 13] });
+  const plan = planPhases(7, "intervals");
+  assert.ok(plan.includes("tempo") && plan.includes("sprint"), plan.join());
+  assert.ok(planPhases(9, "mixed").includes("tempo"));
+  const songs = Array.from({ length: 7 }, (_, i) => ({ ...fourMin, uri: `t${i}` }));
+  const tempo = fallbackRide(songs, { style: "intervals" }).tracks.find((t) => t.phase === "tempo");
+  assert.ok(tempo, "intervals style has a tempo song");
+  assert.equal(tempo.label, "Tempo");
+  assert.ok(!tempo.intervals);
+  assert.match(tempo.cues[0].text, /^Tempo\..*Cadence 95 to 105/);
+  assert.ok(tempo.cues.some((c) => /^Halfway/.test(c.text)));
 });
 
 test("spaceCues sorts, clamps and drops cues closer than 12s", () => {
@@ -154,6 +221,34 @@ test("buildPrompt lists every song with its length", () => {
   assert.match(system.content, /flat road gear is 9\./);
   assert.match(user.content, /Style: hills\. Intensity: hard\. Rider notes: bad knee\./);
   assert.match(user.content, /3\. "Four" by W \(150s\)/);
+});
+
+test("buildPrompt describes sprints as short efforts with recovery, and tempo as a held cadence", () => {
+  const [system] = buildPrompt(tracks, {});
+  assert.match(system.content, /sprint song is short efforts of 15 to 60 seconds/i);
+  assert.match(system.content, /intervals/);
+  assert.match(system.content, /tempo/i);
+  assert.match(system.content, /95 to 105 RPM/);
+});
+
+test("RIDE_SCHEMA lets the AI pick tempo and give a sprint its intervals", () => {
+  const item = RIDE_SCHEMA.schema.properties.tracks.items;
+  assert.ok(item.properties.phase.enum.includes("tempo"));
+  assert.ok(item.required.includes("intervals"));
+  assert.deepEqual(item.properties.intervals.type, ["object", "null"]);
+  assert.deepEqual(item.properties.intervals.required, ["startSec", "workSec", "restSec", "rounds"]);
+  assert.equal(item.properties.intervals.additionalProperties, false);
+});
+
+test("normalizeRide keeps tempo and a sprint's intervals, and loads an old sprint without them", () => {
+  const seg = (index, phase, intervals) => ({ index, phase, cadenceMin: 100, cadenceMax: 110, gearOffsetMin: 2, gearOffsetMax: 3, cues: [], intervals });
+  const raw = { tracks: [seg(0, "tempo", null), seg(1, "sprint", { startSec: 20, workSec: 30, restSec: 45, rounds: 2 }), seg(2, "sprint")] };
+  const ride = normalizeRide(raw, tracks, "ai", 10);
+  assert.equal(ride.tracks[0].phase, "tempo");
+  assert.equal(ride.tracks[0].intervals, null);
+  assert.deepEqual(ride.tracks[1].intervals, { startSec: 20, workSec: 30, restSec: 45, rounds: 2 });
+  assert.equal(ride.tracks[2].phase, "sprint");
+  assert.equal(ride.tracks[2].intervals, null);
 });
 
 test("formatDuration pads seconds", () => {

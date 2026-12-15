@@ -1,4 +1,5 @@
-import { gearDiff, rideType } from "./targets.js";
+import { DEFAULT_BASE } from "./gears.js";
+import { gearDiff, rideType, targetsAt } from "./targets.js";
 
 export const DEFAULT_FTP = 200;
 export const ZONES = [
@@ -68,9 +69,14 @@ export function workKj(samples) {
 const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 const pct = (hits, total) => (total ? Math.round((hits / total) * 100) : null);
 
-function songSummary(track, samples) {
+function sampleDiff(sample, track, base) {
+  const now = targetsAt(track, track.steps, sample.s, base);
+  return gearDiff(sample.g, now, now.steps, sample.s);
+}
+
+function songSummary(track, samples, base) {
   const gears = samples.map((s) => s.g).filter((g) => g != null);
-  const diffs = samples.map((s) => gearDiff(s.g, track, track.steps, s.s)).filter((d) => d != null);
+  const diffs = samples.map((s) => sampleDiff(s, track, base)).filter((d) => d != null);
   const lo = Math.min(...track.steps.map((s) => s.gear));
   const hi = Math.max(...track.steps.map((s) => s.gear));
   return {
@@ -88,6 +94,7 @@ function songSummary(track, samples) {
 
 export function summarize(record) {
   const { samples, tracks, ftp } = record;
+  const base = record.baseGear ?? DEFAULT_BASE;
   const zoneSec = ZONES.map(() => 0);
   let gearHits = 0;
   let gearTotal = 0;
@@ -98,14 +105,15 @@ export function summarize(record) {
     if (!track) return;
     const dt = i ? Math.min(MAX_GAP_SEC, (s.t - samples[i - 1].t) / 1000) : 0;
     if (s.p != null && dt > 0) zoneSec[zoneIndex(s.p, ftp)] += dt;
-    const diff = gearDiff(s.g, track, track.steps, s.s);
+    const diff = sampleDiff(s, track, base);
     if (diff != null) {
       gearTotal += 1;
       if (diff === 0) gearHits += 1;
     }
     if (s.c != null) {
+      const [lo, hi] = targetsAt(track, track.steps, s.s, base).cadence;
       cadTotal += 1;
-      if (s.c >= track.cadence[0] && s.c <= track.cadence[1]) cadHits += 1;
+      if (s.c >= lo && s.c <= hi) cadHits += 1;
     }
   });
   const hrs = samples.map((s) => s.h).filter((h) => h != null);
@@ -122,7 +130,7 @@ export function summarize(record) {
     zoneMin: zoneSec.map((sec) => Math.round(sec / 60)),
     gearOnPct: pct(gearHits, gearTotal),
     cadenceOnPct: pct(cadHits, cadTotal),
-    songs: tracks.map((t, i) => songSummary(t, samples.filter((s) => s.i === i))),
+    songs: tracks.map((t, i) => songSummary(t, samples.filter((s) => s.i === i), base)),
   };
 }
 

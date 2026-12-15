@@ -109,6 +109,32 @@ test("no nudges in the first 12 seconds of a song", () => {
   assert.deepEqual(ride(Array(10).fill(at(70, 13)), 0), []);
 });
 
+const sprintWork = { cadence: [100, 115], gear: [12, 14] };
+const sprintRest = { cadence: [75, 85], gear: [7, 9] };
+
+function intervalRide(steps) {
+  let state = emptyNudgeState();
+  const said = [];
+  steps.forEach(({ reading, track, period }, i) => {
+    const now = i * 1000;
+    const out = nextNudge(state, { reading, track, period, positionMs: SETTLE_MS + now, now });
+    state = out.state;
+    if (out.text) said.push([now, out.text]);
+  });
+  return said;
+}
+
+test("off-target timing starts over when a sprint switches to recovery", () => {
+  const work = Array.from({ length: 5 }, (_, i) => ({ reading: at(105, 11), track: sprintWork, period: { key: "work:1", leftMs: (5 - i) * 1000 + 15_000 } }));
+  const rest = Array.from({ length: 12 }, (_, i) => ({ reading: at(80, 11), track: sprintRest, period: { key: "rest:1", leftMs: (40 - i) * 1000 } }));
+  assert.deepEqual(intervalRide([...work, ...rest]), [[5000 + SUSTAIN_MS, "You're in gear 11. Drop to 9."]]);
+});
+
+test("no nudge with under five seconds left in a work or rest period", () => {
+  const rest = Array.from({ length: 10 }, (_, i) => ({ reading: at(100, 13), track: { cadence: [75, 85], gear: [13, 13] }, period: { key: "rest:1", leftMs: (10 - i) * 1000 } }));
+  assert.deepEqual(intervalRide(rest), []);
+});
+
 test("needsRewatch restarts a stopped watch or one that has gone quiet", () => {
   const now = 100_000;
   assert.equal(needsRewatch({ watching: false, lastAt: now - 100, startedAt: now - 1000, now }), true);

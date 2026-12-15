@@ -6,8 +6,8 @@ import { cueTexts, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
-import { beepFor, intervalAt } from "./intervals.js";
-import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "./targets.js";
+import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
+import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
 import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
 import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
 import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, saveFinished, saveRide } from "./history.js";
@@ -578,13 +578,13 @@ function renderInterval(track, s) {
   const now = intervalAt(track.intervals, s.positionMs / 1000);
   if (!s.paused) beep(beepFor(state.ivPrev, now));
   state.ivPrev = now;
-  const labels = { before: "Get ready", work: "Work", rest: "Rest", done: "Done" };
+  const labels = intervalLabels(track.intervals);
   const left = formatDuration(track.durationMs - s.positionMs);
   $("countdown").classList.toggle("rest", now.phase === "rest" || now.phase === "before");
   setCountdown({
     label: labels[now.phase],
     big: now.phase === "done" ? "✓" : String(Math.ceil(now.remaining)),
-    sub: now.phase === "done" ? `${now.rounds} rounds complete` : `Round ${now.round} of ${now.rounds}${now.phase === "work" ? " · rest next" : ""}`,
+    sub: now.phase === "done" ? `${now.rounds} rounds complete` : `Round ${now.round} of ${now.rounds}${now.phase === "work" ? ` · ${labels.rest.toLowerCase()} next` : ""}`,
     dots: Array.from({ length: now.rounds }, (_, i) => {
       const r = i + 1;
       return now.phase === "done" || r < now.round ? "done" : r === now.round && now.phase !== "before" ? "now" : "";
@@ -631,9 +631,11 @@ function renderSongCountdown(track, index, pos) {
 
 function checkNudge(index, positionMs) {
   if (!$("nudges").checked || !isFresh(state.reading)) return;
+  const now = momentTargets(index, positionMs / 1000);
   const out = nextNudge(state.nudge, {
     reading: state.reading,
-    track: state.ride.tracks[index],
+    track: now,
+    period: now.period,
     positionMs,
     now: Date.now(),
   });
@@ -703,12 +705,17 @@ function stopBike() {
   renderLive();
 }
 
+function momentTargets(index, sec) {
+  return targetsAt(state.ride.tracks[index], state.steps[index], sec, state.ride.baseGear);
+}
+
 function currentTarget() {
   const track = state.ride?.tracks[state.trackIndex];
   if (!track || !state.transport) return null;
-  const steps = state.steps[state.trackIndex];
-  const gear = steps.length > 1 ? steps[stepAt(steps, state.positionMs / 1000)].gear : track.gear[0];
-  return { cadence: track.cadence, gear: [gear, track.gear[1]], positionMs: state.positionMs };
+  const sec = state.positionMs / 1000;
+  const { cadence, gear: range, steps } = momentTargets(state.trackIndex, sec);
+  const gear = steps.length > 1 ? steps[stepAt(steps, sec)].gear : range[0];
+  return { cadence, gear: [gear, range[1]], positionMs: state.positionMs };
 }
 
 function onReading(reading) {
@@ -726,18 +733,18 @@ function renderLive() {
   $("bike-hint").classList.toggle("hidden", !!state.bike);
   const cadence = fresh ? r.cadence : null;
   const power = fresh ? r.power : null;
+  const sec = riding ? state.positionMs / 1000 : 0;
+  const now = track ? momentTargets(index, sec) : null;
   $("cadence").textContent = cadence ?? "--";
-  $("cad-dial").innerHTML = cadenceDial(cadence, track?.cadence);
-  $("cad-target").textContent = track ? `rpm · target ${track.cadence[0]}–${track.cadence[1]}` : "rpm";
-  const cad = r && track && riding ? targetStatus(r, track).cadence : null;
+  $("cad-dial").innerHTML = cadenceDial(cadence, now?.cadence);
+  $("cad-target").textContent = now ? `rpm · target ${now.cadence[0]}–${now.cadence[1]}` : "rpm";
+  const cad = r && now && riding ? targetStatus(r, now).cadence : null;
   setState("cad-state", cad && fresh ? (cad === "ok" ? ["ok", "✓ on target"] : ["off", cad === "low" ? "↑ pick it up" : "↓ ease off"]) : null);
 
-  const sec = state.positionMs / 1000;
-  const steps = state.steps[index];
   $("gear").textContent = fresh ? (r.gear ?? "--") : "--";
-  $("gear-target").textContent = track ? targetGearText(track, steps, riding ? sec : 0) : "--";
+  $("gear-target").textContent = now ? targetGearText(now, now.steps, sec) : "--";
   $("gear-target").classList.toggle("range", $("gear-target").textContent.includes("–"));
-  const diff = track && fresh && riding ? gearDiff(r.gear, track, steps, sec) : null;
+  const diff = now && fresh && riding ? gearDiff(r.gear, now, now.steps, sec) : null;
   setState("gear-state", diff == null ? null : diff === 0 ? ["ok", "✓ on target"] : diff < 0 ? ["off", `↑ bump ${-diff}`] : ["off", `↓ back off ${diff}`]);
 
   const f = ftp();
