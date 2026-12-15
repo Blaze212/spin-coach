@@ -1,3 +1,5 @@
+import { STALE_MS, isPedalling } from "./bike.js";
+
 export const HISTORY_KEY = "ride_history";
 export const KEEP_RIDES = 10;
 
@@ -142,4 +144,48 @@ export function rideSample({ t, index, positionMs, reading, heartRate = null }) 
 export function rideTimeAt(clock, at) {
   if (!clock) return 0;
   return Math.max(0, clock.t + at - clock.at);
+}
+
+export const MAX_DROPS = 300;
+
+export function dropLog() {
+  return { drops: [], over: 0, overSec: 0, last: null, why: null };
+}
+
+function closeGap(log, at) {
+  const { last } = log;
+  if (!last || !last.pedalling || at - last.at <= STALE_MS) return log;
+  const sec = Math.round((at - last.at) / 100) / 10;
+  if (log.drops.length >= MAX_DROPS) return { ...log, over: log.over + 1, overSec: log.overSec + sec };
+  return { ...log, drops: [...log.drops, { t: last.t, sec, why: log.why ?? "gap" }] };
+}
+
+export function logPause(log) {
+  return { ...log, last: null, why: null };
+}
+
+export function logReading(log, reading, { clock, running }) {
+  if (!running) return logPause(log);
+  const last = { at: reading.at, t: rideTimeAt(clock, reading.at), pedalling: isPedalling(reading) };
+  return { ...closeGap(log, reading.at), last, why: null };
+}
+
+export function logRestart(log, why) {
+  return log.last && !log.why ? { ...log, why } : log;
+}
+
+export function logFinish(log, at) {
+  return logPause(closeGap(log, at));
+}
+
+export function dropFields(log) {
+  return { drops: log.drops, dropsOver: log.over, dropsOverSec: Math.round(log.overSec) };
+}
+
+export function dropText({ drops, dropsOver = 0, dropsOverSec = 0 } = {}) {
+  const real = Array.isArray(drops) ? drops.filter((d) => Number.isFinite(d?.sec)) : [];
+  const count = real.length + (Number.isFinite(dropsOver) ? dropsOver : 0);
+  if (!count) return "";
+  const lost = Math.round(real.reduce((sum, d) => sum + d.sec, 0) + (Number.isFinite(dropsOverSec) ? dropsOverSec : 0));
+  return `Signal dropped ${count} ${count === 1 ? "time" : "times"}, ${lost} s lost`;
 }

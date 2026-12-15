@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HOLD_MS, KEISER_COMPANY_ID, MAX_REWATCH_MS, REWATCH_MS, closeDrop, dropText, findDevice, isFresh, isShowable, openDrop, parseKeiser, quietWait, restartWhy, watchKeiser, withCompanyPrefix } from "../public/bike.js";
+import { HOLD_MS, KEISER_COMPANY_ID, MAX_REWATCH_MS, PEDAL_REWATCH_MS, REWATCH_MS, findDevice, isFresh, isPedalling, isShowable, parseKeiser, quietWait, restartWhy, watchKeiser, withCompanyPrefix } from "../public/bike.js";
+import { MAX_DROPS, dropFields, dropLog, logFinish, logReading, logRestart } from "../public/history.js";
 import { GAP_MS, SETTLE_MS, SUSTAIN_MS, emptyNudgeState, nextNudge, targetStatus } from "../public/nudges.js";
 
 const hex = (s) => Uint8Array.from(s.split(" ").map((h) => parseInt(h, 16)));
@@ -143,27 +144,33 @@ test("the tail of a sprint song after the last round still nudges", () => {
 test("restartWhy restarts a stopped watch at once", () => {
   const now = 100_000;
   assert.equal(restartWhy({ watching: false, lastAt: now - 100, startedAt: now - 1000, now }), "stopped");
-  assert.equal(restartWhy({ watching: true, lastAt: now - 500, startedAt: now - 60_000, now }), null);
+  assert.equal(restartWhy({ watching: false, lastAt: now - 100, startedAt: now - 1000, pedalling: true, now }), "stopped");
+  assert.equal(restartWhy({ watching: true, lastAt: now - 500, startedAt: now - 60_000, pedalling: true, now }), null);
   assert.equal(restartWhy({ watching: true, lastAt: null, startedAt: now - 1000, now }), null);
   assert.equal(restartWhy({ watching: true, lastAt: now - 60_000, startedAt: now - 1000, now }), null);
 });
 
-test("restartWhy gives a running watch 6 seconds of quiet before restarting it", () => {
+test("restartWhy restarts after 4 seconds of quiet while the rider was pedalling, with no backoff", () => {
   const now = 100_000;
-  assert.equal(REWATCH_MS, 6000);
-  assert.equal(restartWhy({ watching: true, lastAt: now - 4500, startedAt: now - 60_000, now }), null);
-  assert.equal(restartWhy({ watching: true, lastAt: now - REWATCH_MS, startedAt: now - 60_000, now }), null);
-  assert.equal(restartWhy({ watching: true, lastAt: now - REWATCH_MS - 1, startedAt: now - 60_000, now }), "quiet");
+  assert.equal(PEDAL_REWATCH_MS, 4000);
+  const quiet = (lastAgo, startedAgo, quietRestarts) => restartWhy({ watching: true, lastAt: now - lastAgo, startedAt: now - startedAgo, quietRestarts, pedalling: true, now });
+  assert.equal(quiet(4000, 60_000, 0), null);
+  assert.equal(quiet(4001, 60_000, 0), "quiet");
+  assert.equal(quiet(30_000, 4001, 5), "quiet");
 });
 
-test("restartWhy waits twice as long after each quiet restart that brings nothing back, up to 30 seconds", () => {
-  assert.deepEqual([0, 1, 2, 3, 4, 9].map(quietWait), [6000, 12_000, 24_000, 30_000, 30_000, MAX_REWATCH_MS]);
+test("restartWhy gives an idle or never-heard bike 6 seconds of quiet, then backs off up to 30 seconds", () => {
   const now = 100_000;
-  const quiet = (sinceStart, quietRestarts) => restartWhy({ watching: true, lastAt: now - 90_000, startedAt: now - sinceStart, quietRestarts, now });
-  assert.equal(quiet(7000, 1), null);
-  assert.equal(quiet(12_001, 1), "quiet");
-  assert.equal(quiet(24_000, 2), null);
-  assert.equal(quiet(30_001, 5), "quiet");
+  assert.equal(REWATCH_MS, 6000);
+  assert.deepEqual([0, 1, 2, 3, 4, 9].map(quietWait), [6000, 12_000, 24_000, 30_000, 30_000, MAX_REWATCH_MS]);
+  const idle = (lastAt, startedAgo, quietRestarts) => restartWhy({ watching: true, lastAt, startedAt: now - startedAgo, quietRestarts, pedalling: false, now });
+  assert.equal(idle(now - 4500, 60_000, 0), null);
+  assert.equal(idle(now - REWATCH_MS - 1, 60_000, 0), "quiet");
+  assert.equal(idle(null, REWATCH_MS + 1, 0), "quiet");
+  assert.equal(idle(now - 90_000, 7000, 1), null);
+  assert.equal(idle(now - 90_000, 12_001, 1), "quiet");
+  assert.equal(idle(now - 90_000, 24_000, 2), null);
+  assert.equal(idle(now - 90_000, 30_001, 5), "quiet");
 });
 
 test("restartWhy on focus or click only restarts when nothing came in for 3 seconds", () => {
@@ -175,29 +182,11 @@ test("restartWhy on focus or click only restarts when nothing came in for 3 seco
   assert.equal(restartWhy({ trigger: "focus", watching: false, lastAt: now - 1000, startedAt: now - 60_000, now }), "focus");
 });
 
-test("a drop opens once, and readings coming back close it with the time lost", () => {
-  let drops = openDrop([], { t: 60_000, at: 10_000, why: "quiet" });
-  drops = openDrop(drops, { t: 70_000, at: 20_000, why: "focus" });
-  assert.equal(drops.length, 1);
-  drops = closeDrop(drops, 17_540);
-  assert.deepEqual(drops, [{ t: 60_000, sec: 7.5, why: "quiet" }]);
-  assert.equal(closeDrop(drops, 30_000), drops);
-  drops = openDrop(drops, { t: 90_000, at: 40_000, why: "stopped" });
-  assert.deepEqual(drops[1], { t: 90_000, at: 40_000, why: "stopped" });
-});
-
-test("a drop still open when the ride finishes is closed at the finish", () => {
-  const drops = closeDrop(openDrop([], { t: 1000, at: 5000, why: "stopped" }), 9000);
-  assert.deepEqual(drops, [{ t: 1000, sec: 4, why: "stopped" }]);
-});
-
-test("dropText sums the time lost, and says nothing for a ride with no drops", () => {
-  assert.equal(dropText(undefined), "");
-  assert.equal(dropText([]), "");
-  assert.equal(dropText("junk"), "");
-  assert.equal(dropText([{ t: 0, sec: "7", why: "quiet" }, { t: 9, sec: 3, why: "quiet" }]), "Signal dropped 2 times, 3 s lost");
-  assert.equal(dropText([{ t: 0, sec: 7.4, why: "quiet" }]), "Signal dropped 1 time, 7 s lost");
-  assert.equal(dropText([{ t: 0, sec: 7.5, why: "quiet" }, { t: 9, sec: 12.6, why: "stopped" }]), "Signal dropped 2 times, 20 s lost");
+test("isPedalling is true when the last reading had cadence or power", () => {
+  assert.equal(isPedalling({ cadence: 80, power: 0 }), true);
+  assert.equal(isPedalling({ cadence: 0, power: 40 }), true);
+  assert.equal(isPedalling({ cadence: 0, power: 0 }), false);
+  assert.equal(isPedalling(null), false);
 });
 
 function deferred() {
@@ -221,8 +210,9 @@ function fakeKeiser() {
       if (device.hold) await device.hold.promise;
       device.watchingAdvertisements = true;
     },
-    advert() {
+    advert({ idle = false } = {}) {
       const full = hex(DOCS_EXAMPLE);
+      if (idle) full.set([0, 0], 6), full.set([0, 0], 10);
       const event = Object.assign(new Event("advertisementreceived"), { manufacturerData: new Map([[KEISER_COMPANY_ID, new DataView(full.buffer, 2)]]) });
       device.dispatchEvent(event);
     },
@@ -245,7 +235,7 @@ async function startWatch(t) {
       await flush();
     }
   };
-  return { device, restarts, readings, tick };
+  return { device, restarts, readings, conn, tick };
 }
 
 test("watchKeiser never has two restarts in flight", async (t) => {
@@ -271,14 +261,26 @@ test("watchKeiser restarts a stopped watch within a second", async (t) => {
   assert.deepEqual(restarts, [{ why: "stopped", since: 1_000_000 }]);
 });
 
-test("watchKeiser leaves a healthy watch alone through a 5 second gap", async (t) => {
+test("watchKeiser leaves a healthy watch alone through a 4 second gap", async (t) => {
   const { device, restarts, tick } = await startWatch(t);
   device.advert();
-  await tick(5000);
+  await tick(4000);
   device.advert();
-  await tick(5000);
+  await tick(4000);
   assert.equal(device.watches, 1);
   assert.deepEqual(restarts, []);
+});
+
+test("watchKeiser keeps retrying about every 5 seconds while a pedalling rider's signal is gone", async (t) => {
+  const { device, restarts, tick } = await startWatch(t);
+  device.advert();
+  const times = [];
+  for (let i = 0; i < 30; i++) {
+    await tick(1000);
+    if (restarts.length > times.length) times.push(Date.now() - 1_000_000);
+  }
+  assert.deepEqual(times, [5000, 10_000, 15_000, 20_000, 25_000, 30_000]);
+  assert.ok(restarts.every((r) => r.why === "quiet"));
 });
 
 test("watchKeiser doesn't restart on window focus while readings are fresh", async (t) => {
@@ -302,32 +304,30 @@ test("watchKeiser restarts on focus once readings have gone stale", async (t) =>
   assert.deepEqual(restarts, [{ why: "focus", since: 1_000_000 }]);
 });
 
-test("watchKeiser measures the gap from the last reading to the next one", async (t) => {
-  const { device, restarts, readings, tick } = await startWatch(t);
-  await tick(2000);
-  device.advert();
-  await tick(7000);
-  assert.deepEqual(restarts, [{ why: "quiet", since: 1_002_000 }]);
-  await tick(2000);
-  device.advert();
-  let drops = openDrop([], { t: 30_000, at: restarts[0].since, why: restarts[0].why });
-  drops = closeDrop(drops, readings.at(-1).at);
-  assert.deepEqual(drops, [{ t: 30_000, sec: 9, why: "quiet" }]);
-});
-
-test("watchKeiser backs off while the bike stays quiet, and starts over once readings return", async (t) => {
+test("watchKeiser backs off while an idle bike stays quiet, and starts over once readings return", async (t) => {
   const { device, restarts, tick } = await startWatch(t);
-  device.advert();
+  device.advert({ idle: true });
   await tick(7000);
   assert.equal(restarts.length, 1);
   await tick(12_000);
   assert.equal(restarts.length, 1);
   await tick(1000);
   assert.equal(restarts.length, 2);
-  device.advert();
+  device.advert({ idle: true });
   await tick(7000);
   assert.equal(restarts.length, 3);
   assert.deepEqual(restarts.map((r) => r.why), ["quiet", "quiet", "quiet"]);
+});
+
+test("watchKeiser resetBackoff starts the idle wait over at 6 seconds", async (t) => {
+  const { device, restarts, conn, tick } = await startWatch(t);
+  device.advert({ idle: true });
+  await tick(7000);
+  await tick(13_000);
+  assert.equal(restarts.length, 2);
+  conn.resetBackoff();
+  await tick(7000);
+  assert.equal(restarts.length, 3);
 });
 
 test("findDevice picks the remembered bike by id", () => {
@@ -343,4 +343,23 @@ test("isShowable keeps the last reading on screen through a listener restart", (
   assert.equal(isShowable({ at: 1000 }, 1000 + REWATCH_MS + 1000), true);
   assert.equal(isShowable({ at: 1000 }, 1000 + HOLD_MS), false);
   assert.equal(isShowable(null), false);
+});
+
+test("a ride logs the gap from the last reading to the next, with the restart that happened inside it", async (t) => {
+  const { device, restarts, readings, tick } = await startWatch(t);
+  let log = dropLog();
+  const clock = { t: 30_000, at: 1_000_000 };
+  const feed = () => {
+    while (readings.length) log = logReading(log, readings.shift(), { clock, running: true });
+    while (restarts.length) log = logRestart(log, restarts.shift().why);
+  };
+  await tick(2000);
+  device.advert();
+  feed();
+  await tick(5000);
+  feed();
+  await tick(4000);
+  device.advert();
+  feed();
+  assert.deepEqual(dropFields(log).drops, [{ t: 32_000, sec: 9, why: "quiet" }]);
 });

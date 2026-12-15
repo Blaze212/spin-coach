@@ -1,9 +1,8 @@
-import { copyMissingRides, fetchRideIndex, listRides, mergeRides, openRide, postRideFile, rejectedNote } from "./history.js";
+import { copyMissingRides, dropText, fetchRideIndex, listRides, mergeRides, openRide, postRideFile, rejectedNote } from "./history.js";
 import { HR_ZONES, ZONES, coachNote, previousRide, summarize } from "./metrics.js";
 import { HR_ZONE_COLORS, ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
 import { formatDuration } from "./ride.js";
-import { dropText } from "./bike.js";
 
 const $ = (id) => document.getElementById(id);
 const KEYS = {
@@ -84,7 +83,7 @@ function render() {
   $("when").textContent = `Ride review · ${dateText(record.startedAt)}`;
   $("title").replaceChildren(record.title, " ", el("span", { textContent: `· ${formatDuration(sum.durationMs)} of ${formatDuration(total)} · ${record.tracks.length} songs` }));
 
-  const drops = dropText(record.drops);
+  const drops = dropText(record);
   $("drops").textContent = drops;
   $("drops").classList.toggle("hidden", !drops);
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, rejectedNote, rideRecord, rideSample, rideTimeAt, saveFinished, saveRide } from "../public/history.js";
+import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, dropFields, dropLog, dropText, logFinish, logPause, logReading, logRestart, MAX_DROPS, rejectedNote, rideRecord, rideSample, rideTimeAt, saveFinished, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -49,6 +49,59 @@ test("rideTimeAt turns a clock time into ride time from the last tick, never bel
   assert.equal(rideTimeAt(clock, 995_000), 85_000);
   assert.equal(rideTimeAt({ t: 2000, at: 1_000_000 }, 990_000), 0);
   assert.equal(rideTimeAt(null, 1_000_000), 0);
+});
+
+const pedal = (at) => ({ at, cadence: 80, power: 150 });
+const idle = (at) => ({ at, cadence: 0, power: 0 });
+const clock = { t: 0, at: 0 };
+const run = { clock, running: true };
+const feed = (events, log = dropLog()) =>
+  events.reduce((l, [kind, arg]) => (kind === "r" ? logReading(l, arg, run) : kind === "x" ? logRestart(l, arg) : kind === "p" ? logPause(l) : logReading(l, arg, { clock, running: false })), log);
+
+test("a gap over 3 seconds between readings is a drop, from the last reading to the next", () => {
+  const log = feed([["r", pedal(1000)], ["r", pedal(2000)], ["r", pedal(5000)], ["r", pedal(9500)], ["r", pedal(10_000)]]);
+  assert.deepEqual(dropFields(log).drops, [{ t: 5000, sec: 4.5, why: "gap" }]);
+});
+
+test("a drop takes the reason of the first restart inside it", () => {
+  const log = feed([["r", pedal(1000)], ["x", "quiet"], ["x", "focus"], ["r", pedal(8000)], ["x", "click"], ["r", pedal(9000)]]);
+  assert.deepEqual(dropFields(log).drops, [{ t: 1000, sec: 7, why: "quiet" }]);
+});
+
+test("no drop before the first reading of the ride, so the Start click can't open one", () => {
+  const log = feed([["x", "click"], ["r", pedal(9000)], ["r", pedal(10_000)]]);
+  assert.deepEqual(dropFields(log).drops, []);
+});
+
+test("a gap that starts while paused, or after the rider stopped pedalling, isn't a drop", () => {
+  assert.deepEqual(dropFields(feed([["r", pedal(1000)], ["p"], ["r", pedal(20_000)], ["r", pedal(21_000)]])).drops, []);
+  assert.deepEqual(dropFields(feed([["r", pedal(1000)], ["q", pedal(1500)], ["r", pedal(20_000)]])).drops, []);
+  assert.deepEqual(dropFields(feed([["r", idle(1000)], ["r", pedal(20_000)]])).drops, []);
+});
+
+test("a drop still open when the ride finishes ends at the finish", () => {
+  const log = logFinish(feed([["r", pedal(1000)], ["x", "stopped"]]), 6000);
+  assert.deepEqual(dropFields(log).drops, [{ t: 1000, sec: 5, why: "stopped" }]);
+  assert.deepEqual(dropFields(logFinish(feed([["r", pedal(1000)]]), 2000)).drops, []);
+});
+
+test("a ride keeps at most 300 drops and counts the rest", () => {
+  const events = Array.from({ length: MAX_DROPS + 5 }, (_, i) => ["r", pedal(i * 5000)]);
+  const fields = dropFields(feed(events));
+  assert.equal(MAX_DROPS, 300);
+  assert.equal(fields.drops.length, MAX_DROPS);
+  assert.equal(fields.dropsOver, 4);
+  assert.equal(fields.dropsOverSec, 20);
+});
+
+test("dropText counts real drops plus any over the cap, and says nothing for old rides", () => {
+  assert.equal(dropText({}), "");
+  assert.equal(dropText({ drops: [] }), "");
+  assert.equal(dropText({ drops: "junk" }), "");
+  assert.equal(dropText({ drops: [null] }), "");
+  assert.equal(dropText({ drops: [{ t: 0, sec: 7.4, why: "quiet" }] }), "Signal dropped 1 time, 7 s lost");
+  assert.equal(dropText({ drops: [{ t: 0, sec: "7" }, null, { t: 9, sec: 3, why: "gap" }] }), "Signal dropped 1 time, 3 s lost");
+  assert.equal(dropText({ drops: [{ t: 0, sec: 7.5, why: "quiet" }, { t: 9, sec: 12.6, why: "stopped" }], dropsOver: 2, dropsOverSec: 10 }), "Signal dropped 4 times, 30 s lost");
 });
 
 test("rideRecord keeps a climb's standing sections so Review grades the same cadence", () => {

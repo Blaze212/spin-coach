@@ -1,6 +1,6 @@
 export const KEISER_COMPANY_ID = 0x0102;
 const MIN_LENGTH = 19;
-const STALE_MS = 3000;
+export const STALE_MS = 3000;
 
 function isRealtime(dataType) {
   return dataType === 0 || (dataType >= 128 && dataType <= 227);
@@ -45,37 +45,24 @@ export function isShowable(reading, now = Date.now()) {
   return Boolean(reading) && now - reading.at < HOLD_MS;
 }
 
+export const PEDAL_REWATCH_MS = 4000;
 export const REWATCH_MS = 6000;
 export const MAX_REWATCH_MS = 30000;
+
+export function isPedalling(reading) {
+  return Boolean(reading) && (reading.cadence > 0 || reading.power > 0);
+}
 
 export function quietWait(quietRestarts) {
   return Math.min(REWATCH_MS * 2 ** quietRestarts, MAX_REWATCH_MS);
 }
 
-export function restartWhy({ trigger = "timer", watching, lastAt, startedAt, quietRestarts = 0, now }) {
+export function restartWhy({ trigger = "timer", watching, lastAt, startedAt, quietRestarts = 0, pedalling = false, now }) {
   const quietFor = now - Math.max(lastAt ?? 0, startedAt);
   if (trigger !== "timer") return !watching || quietFor >= STALE_MS ? trigger : null;
   if (!watching) return "stopped";
-  return quietFor > quietWait(quietRestarts) ? "quiet" : null;
-}
-
-export function openDrop(drops, { t, at, why }) {
-  if (drops.some((d) => d.sec == null)) return drops;
-  return [...drops, { t, at, why }];
-}
-
-export function closeDrop(drops, at) {
-  const i = drops.findIndex((d) => d.sec == null);
-  if (i < 0) return drops;
-  const { t, why } = drops[i];
-  const sec = Math.round(Math.max(0, at - drops[i].at) / 100) / 10;
-  return drops.map((d, j) => (j === i ? { t, sec, why } : d));
-}
-
-export function dropText(drops) {
-  if (!Array.isArray(drops) || !drops.length) return "";
-  const lost = Math.round(drops.reduce((sum, d) => sum + (Number.isFinite(d?.sec) ? d.sec : 0), 0));
-  return `Signal dropped ${drops.length} ${drops.length === 1 ? "time" : "times"}, ${lost} s lost`;
+  const wait = pedalling ? PEDAL_REWATCH_MS : quietWait(quietRestarts);
+  return quietFor > wait ? "quiet" : null;
 }
 
 function assertWatchSupport() {
@@ -112,6 +99,7 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
   const name = device.name ?? "Keiser M3";
   let abort = null;
   let lastAt = null;
+  let pedalling = false;
   let startedAt = 0;
   let busy = false;
   let restarts = 0;
@@ -123,6 +111,7 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
     const reading = parseKeiser(withCompanyPrefix(data));
     if (!reading) return;
     lastAt = Date.now();
+    pedalling = isPedalling(reading);
     quietRestarts = 0;
     onReading({ ...reading, at: lastAt });
   };
@@ -151,7 +140,7 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
   };
 
   const check = (trigger) => {
-    const why = restartWhy({ trigger, watching: device.watchingAdvertisements, lastAt, startedAt, quietRestarts, now: Date.now() });
+    const why = restartWhy({ trigger, watching: device.watchingAdvertisements, lastAt, startedAt, quietRestarts, pedalling, now: Date.now() });
     if (why) rewatch(why);
   };
   const onTimer = () => {
@@ -170,6 +159,9 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
   return {
     name,
     id: device.id,
+    resetBackoff() {
+      quietRestarts = 0;
+    },
     disconnect() {
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
