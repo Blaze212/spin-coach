@@ -27,3 +27,14 @@ test("recentGraph and reviewChart return SVG for each metric", () => {
   for (const metric of ["gear", "power", "cadence"]) assert.match(reviewChart(record, metric), /<path d="M/);
   assert.equal((reviewChart(record, "gear").match(/<rect/g) ?? []).length, 2);
 });
+
+test("the Review cadence band follows the target for each moment of a climb", () => {
+  const y = (c) => (250 - ((c - 40) / 90) * 230).toFixed(1);
+  const steps = [{ atSec: 0, gear: 16 }];
+  const climb = { phase: "climb", durationMs: 90_000, cadence: [60, 70], gear: [16, 18], steps, standing: [{ startSec: 30, endSec: 60 }] };
+  const svg = reviewChart({ ftp: 200, baseGear: 10, samples: [], tracks: [climb] }, "cadence");
+  const tops = [...svg.matchAll(/<rect x="[\d.]+" y="([\d.]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(tops, [y(70), y(65), y(70)]);
+  const old = { ...climb, standing: undefined };
+  assert.equal((reviewChart({ ftp: 200, baseGear: 10, samples: [], tracks: [old] }, "cadence").match(/<rect/g) ?? []).length, 1);
+});

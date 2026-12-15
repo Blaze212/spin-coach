@@ -35,6 +35,7 @@ const CLIMB_CUES = [
 ];
 const MIN_STANDING_SEC = 10;
 const HEADS_UP_SEC = 15;
+const OPENER_SEC = 2;
 
 const MIN_CUE_GAP_SEC = 12;
 const LATE_WINDOW_MS = 4000;
@@ -110,7 +111,18 @@ function climbTimes(durationSec) {
   return [1, 2, 3, 4].map((k) => Math.floor((body * k) / 5));
 }
 
+function climbFits(durationSec) {
+  const times = [OPENER_SEC, ...climbTimes(durationSec), durationSec - HEADS_UP_SEC];
+  return times.every((t, i) => i === 0 || t - times[i - 1] >= MIN_CUE_GAP_SEC);
+}
+
+function climbCues(durationSec) {
+  if (!climbFits(durationSec)) return [{ atSec: Math.floor((durationSec - HEADS_UP_SEC) / 2), text: CLIMB_CUES[0] }];
+  return climbTimes(durationSec).map((atSec, i) => ({ atSec, text: CLIMB_CUES[i] }));
+}
+
 function climbStanding(durationSec) {
+  if (!climbFits(durationSec)) return [];
   const [, stand, sit, last] = climbTimes(durationSec);
   return [
     { startSec: stand, endSec: sit },
@@ -122,13 +134,13 @@ function templateCues(track, phase, targets, next, baseGear, intervals) {
   const durationSec = Math.floor(track.durationMs / 1000);
   const { cadence, gearOffset } = targets;
   const targetText = `cadence ${cadence[0]} to ${cadence[1]}, ${spokenGear(gearOffset, baseGear)}`;
-  const cues = [{ atSec: 2, text: openingCue(phase, intervals, targetText) }];
+  const cues = [{ atSec: OPENER_SEC, text: openingCue(phase, intervals, targetText) }];
   if (intervals) cues.push(...sprintCues(intervals, cadence));
   if (phase === "tempo") {
     cues.push({ atSec: Math.floor(durationSec / 2), text: "Halfway. Same cadence, don't let it fade." });
   }
   if (phase === "climb") {
-    cues.push(...climbTimes(durationSec).map((atSec, i) => ({ atSec, text: CLIMB_CUES[i] })));
+    cues.push(...climbCues(durationSec));
   }
   if (phase === "endurance" || phase === "warmup") {
     cues.push({ atSec: Math.floor(durationSec / 2), text: "Check in. Smooth circles, relaxed grip, hold that cadence." });
@@ -283,7 +295,7 @@ export function normalizeRide(raw, tracks, source = "ai", baseGear = DEFAULT_BAS
       cadence: [cadenceMin, cadenceMax],
       gearOffset: [offLo, offHi],
       gear: toGears([offLo, offHi], baseGear),
-      cues: spaceCues(cues, durationSec, intervals),
+      cues: spaceCues(cues, durationSec, intervals, standing),
       intervals,
       standing,
     };
@@ -333,9 +345,13 @@ function sprintStarts(intervals) {
   return Array.from({ length: rounds }, (_, k) => startSec + k * (workSec + restSec));
 }
 
-export function spaceCues(cues, durationSec, intervals = null) {
+function standingEdges(standing) {
+  return (standing ?? []).flatMap((s) => [s.startSec, s.endSec]);
+}
+
+export function spaceCues(cues, durationSec, intervals = null, standing = null) {
   const last = Math.max(0, durationSec - 3);
-  const starts = sprintStarts(intervals);
+  const starts = [...sprintStarts(intervals), ...standingEdges(standing)];
   const isGo = (cue) => starts.some((s) => Math.abs(cue.atSec - s) <= 1);
   const sorted = cues
     .map((c) => ({ ...c, atSec: clamp(c.atSec, 0, last) }))

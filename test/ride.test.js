@@ -462,3 +462,34 @@ test("buildPrompt describes climbs as seated and standing sections with cadence 
   assert.match(system.content, /cadence comes down as the gear goes up/i);
   assert.match(system.content, /never below 50/i);
 });
+
+test("an AI climb keeps the cues that start and end a standing section", () => {
+  const cues = [
+    { atSec: 2, text: "Climb. Flat road plus five, seated." },
+    { atSec: 52, text: "Hips back, heavy legs." },
+    { atSec: 60, text: "Bump one and stand. Hips over the pedals." },
+    { atSec: 112, text: "Light hands." },
+    { atSec: 120, text: "Sit, keep the gear on." },
+  ];
+  const raw = { tracks: [{ index: 0, phase: "climb", cadenceMin: 60, cadenceMax: 75, gearOffsetMin: 5, gearOffsetMax: 8, cues, intervals: null, standing: [{ startSec: 60, endSec: 120 }] }] };
+  const track = normalizeRide(raw, [fourMin], "ai", 10).tracks[0];
+  assert.deepEqual(track.cues.map((c) => c.atSec), [2, 60, 120]);
+  assert.deepEqual(gearSteps(track, 10).map((s) => [s.atSec, s.gear]), [[0, 15], [60, 16]]);
+});
+
+test("spaceCues protects cues within a second of a standing start or end", () => {
+  const cues = [{ atSec: 50, text: "a" }, { atSec: 59, text: "stand" }, { atSec: 100, text: "b" }, { atSec: 111, text: "sit" }];
+  assert.deepEqual(spaceCues(cues, 200, null, [{ startSec: 60, endSec: 110 }]).map((c) => c.text), ["stand", "sit"]);
+  assert.deepEqual(spaceCues(cues, 200).map((c) => c.text), ["a", "b"]);
+});
+
+test("a template climb too short for its sections is a plain seated climb", () => {
+  const ride = fallbackRide([tracks[0], { uri: "s", name: "Short", artist: "S", durationMs: 60_000 }, tracks[1]], { style: "hills", intensity: 2, baseGear: 10 });
+  const short = ride.tracks[1];
+  assert.equal(short.phase, "climb");
+  assert.deepEqual(short.standing, []);
+  assert.ok(short.cues.every((c) => !/\b(stand|sit)\b/i.test(c.text)));
+  assert.ok(short.cues.some((c) => /^Bump one\./.test(c.text)));
+  assert.match(short.cues.at(-1).text, /Next up/);
+  short.cues.slice(1).forEach((c, i) => assert.ok(c.atSec - short.cues[i].atSec >= 12));
+});

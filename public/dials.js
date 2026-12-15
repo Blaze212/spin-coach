@@ -1,5 +1,6 @@
 import { ZONES, ZONE_MAX_PCT, arcPath, dialAngle, polar, windowPoints, zoneIndex } from "./metrics.js";
-import { rideType } from "./targets.js";
+import { DEFAULT_BASE } from "./gears.js";
+import { rideType, targetsAt } from "./targets.js";
 
 export const CADENCE_RANGE = [40, 130];
 export const ZONE_COLORS = ["#5b6b7f", "#3f6fd8", "#1fa8a0", "#5fa845", "#e0a33a", "#d9662f", "#d93a5b"];
@@ -62,6 +63,19 @@ export function tracePath(samples, key, x, y) {
   return d.trim();
 }
 
+function cadenceBands(track, base) {
+  const durationSec = track.durationMs / 1000;
+  const bands = [];
+  for (let sec = 0; sec < durationSec; sec++) {
+    const [lo, hi] = targetsAt(track, track.steps, sec, base).cadence;
+    const end = Math.min(sec + 1, durationSec);
+    const last = bands.at(-1);
+    if (last && last.lo === lo && last.hi === hi) last.end = end;
+    else bands.push({ start: sec, end, lo, hi });
+  }
+  return bands;
+}
+
 export function reviewChart(record, metric) {
   const total = record.tracks.reduce((sum, t) => sum + t.durationMs, 0) || 1;
   const x = (t) => (t / total) * CHART_W;
@@ -86,8 +100,11 @@ export function reviewChart(record, metric) {
         shapes.push(`<rect x="${sx.toFixed(1)}" y="${y(s.gear).toFixed(1)}" width="${sw.toFixed(1)}" height="${(CHART_H - y(s.gear)).toFixed(1)}" rx="2" style="fill:${color}" fill-opacity="0.8"/>`);
       });
     } else if (metric === "cadence") {
-      const [lo, hi] = t.cadence;
-      shapes.push(`<rect x="${x0.toFixed(1)}" y="${y(hi).toFixed(1)}" width="${Math.max(1, w - 1.5).toFixed(1)}" height="${(y(lo) - y(hi)).toFixed(1)}" rx="2" style="fill:${color}" fill-opacity="0.55"/>`);
+      cadenceBands(t, record.baseGear ?? DEFAULT_BASE).forEach(({ start, end, lo, hi }) => {
+        const bx = x0 + x(start * 1000);
+        const bw = Math.max(1, x((end - start) * 1000) - 1.5);
+        shapes.push(`<rect x="${bx.toFixed(1)}" y="${y(hi).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(lo) - y(hi)).toFixed(1)}" rx="2" style="fill:${color}" fill-opacity="0.55"/>`);
+      });
     } else {
       shapes.push(`<rect x="${x0.toFixed(1)}" y="0" width="${Math.max(1, w - 1.5).toFixed(1)}" height="${CHART_H}" style="fill:${color}" fill-opacity="0.18"/>`);
     }
