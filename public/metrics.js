@@ -33,10 +33,6 @@ export function zoneIndex(power, ftp) {
   return ZONES.reduce((found, z, i) => (pct >= z.from ? i : found), 0);
 }
 
-export function hrPct(bpm, maxHr) {
-  return Math.round((bpm / maxHr) * 100);
-}
-
 export function hrZoneIndex(bpm, maxHr) {
   const pct = (bpm / maxHr) * 100;
   return HR_ZONES.reduce((found, z, i) => (pct >= z.from ? i : found), 0);
@@ -46,10 +42,6 @@ export function parseMaxHr(raw) {
   if (raw == null || raw === "") return null;
   const v = Math.round(Number(raw));
   return v >= 100 && v <= 230 ? v : null;
-}
-
-export function hasRecent(samples, nowT, key) {
-  return samples.some((s) => s.t >= nowT - WINDOW_MS && s[key] != null);
 }
 
 export function dialAngle(value, lo, hi) {
@@ -122,7 +114,7 @@ function songSummary(track, samples, base) {
 export function summarize(record) {
   const { samples, tracks, ftp } = record;
   const base = record.baseGear ?? DEFAULT_BASE;
-  const maxHr = record.maxHr ?? DEFAULT_MAX_HR;
+  const maxHr = parseMaxHr(record.maxHr) ?? DEFAULT_MAX_HR;
   const zoneSec = ZONES.map(() => 0);
   const hrSec = HR_ZONES.map(() => 0);
   let gearHits = 0;

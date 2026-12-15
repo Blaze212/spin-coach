@@ -9,7 +9,7 @@ import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, sa
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
 import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
-import { DEFAULT_FTP, DEFAULT_MAX_HR, HR_ZONES, ZONES, ftpPct, hasRecent, hrZoneIndex, parseMaxHr, workKj, zoneIndex } from "./metrics.js";
+import { DEFAULT_FTP, DEFAULT_MAX_HR, HR_ZONES, ZONES, ftpPct, hrZoneIndex, parseMaxHr, workKj, zoneIndex } from "./metrics.js";
 import { HR_ZONE_COLORS, ZONE_COLORS, cadenceDial, hrBar, powerDial, recentGraph } from "./dials.js";
 import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, rideSample, rideTimeAt, saveFinished, saveRide } from "./history.js";
 
@@ -170,7 +170,7 @@ function maxHr() {
 }
 
 function showMaxHr() {
-  $("max-hr").value = maxHr();
+  $("max-hr").value = parseMaxHr(prefs.get("max_hr")) ?? "";
   $("max-hr-hint").classList.toggle("hidden", parseMaxHr(prefs.get("max_hr")) != null);
 }
 
@@ -522,6 +522,7 @@ async function finishRide() {
   state.finished = true;
   const rec = state.record;
   rec.drops = closeDrop(rec.drops, Date.now());
+  rec.maxHr = maxHr();
   stopRide();
   $("finish").disabled = true;
   $("pause").disabled = true;
@@ -855,8 +856,10 @@ function renderLive() {
   const samples = state.record?.samples ?? [];
   $("kj").textContent = workKj(samples);
   const nowT = state.ride && riding ? rideElapsed(index, state.positionMs) : null;
-  $("graph").innerHTML = nowT == null ? "" : recentGraph(samples, nowT, f, maxHr());
-  $("hr-legend").classList.toggle("hidden", nowT == null || !hasRecent(samples, nowT, "h"));
+  const graph = nowT == null ? { svg: "", hrRuns: 0 } : recentGraph(samples, nowT, f, maxHr());
+  $("graph").innerHTML = graph.svg;
+  $("hr-legend").classList.toggle("hidden", !graph.hrRuns);
+  $("graph").setAttribute("aria-label", graph.hrRuns ? "Power, cadence and heart rate over the last five minutes" : "Power and cadence over the last five minutes");
 }
 
 function renderHeartRateZone(bpm) {

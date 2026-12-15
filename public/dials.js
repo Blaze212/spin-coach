@@ -1,4 +1,4 @@
-import { DEFAULT_MAX_HR, HR_ZONES, ZONES, ZONE_MAX_PCT, arcPath, dialAngle, hrZoneIndex, polar, windowPoints, zoneIndex } from "./metrics.js";
+import { DEFAULT_MAX_HR, HR_ZONES, ZONES, ZONE_MAX_PCT, arcPath, dialAngle, hrZoneIndex, parseMaxHr, polar, windowPoints, zoneIndex } from "./metrics.js";
 import { DEFAULT_BASE } from "./gears.js";
 import { rideType, targetsAt } from "./targets.js";
 
@@ -47,7 +47,8 @@ export function recentGraph(samples, nowT, ftp, maxHr = DEFAULT_MAX_HR) {
   const line = (pts, color, w) => `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   const area = (pts) => `<polygon points="${pts.split(" ")[0].split(",")[0]},150 ${pts} ${pts.split(" ").at(-1).split(",")[0]},150" fill="#e0a33a" fill-opacity="0.16"/>`;
   const ftpLine = `<line x1="0" x2="880" y1="${powerY(ftp).toFixed(1)}" y2="${powerY(ftp).toFixed(1)}" stroke="#2b2f3a" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`;
-  return ftpLine + power.map(area).join("") + power.map((p) => line(p, "#ebc274", 2.5)).join("") + cadence.map((c) => line(c, "#8fa9f2", 2)).join("") + heart.map((h) => line(h, HR_COLOR, 2)).join("");
+  const svg = ftpLine + power.map(area).join("") + power.map((p) => line(p, "#ebc274", 2.5)).join("") + cadence.map((c) => line(c, "#8fa9f2", 2)).join("") + heart.map((h) => line(h, HR_COLOR, 2)).join("");
+  return { svg, hrRuns: heart.length };
 }
 
 export function hrBar(bpm, maxHr) {
@@ -105,7 +106,7 @@ export function reviewChart(record, metric) {
     gear: (g) => CHART_H - (g / 24) * (CHART_H - 20),
     power: (p) => CHART_H - Math.min(1, p / (record.ftp * 2)) * (CHART_H - 20),
     cadence: (c) => CHART_H - Math.min(1, Math.max(0, (c - 40) / 90)) * (CHART_H - 20),
-    hr: (h) => CHART_H - hrFrac(h, record.maxHr ?? DEFAULT_MAX_HR) * (CHART_H - 20),
+    hr: (h) => CHART_H - hrFrac(h, parseMaxHr(record.maxHr) ?? DEFAULT_MAX_HR) * (CHART_H - 20),
   };
   const y = scales[metric];
   const key = { gear: "g", power: "p", cadence: "c", hr: "h" }[metric];

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MAX_HR, HR_ZONES, arcPath, coachNote, dialAngle, ftpPct, hasRecent, hrPct, hrZoneIndex, parseMaxHr, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
+import { DEFAULT_MAX_HR, HR_ZONES, arcPath, coachNote, dialAngle, ftpPct, hrZoneIndex, parseMaxHr, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
 
 test("zoneIndex uses the seven Coggan power zones", () => {
   assert.equal(zoneIndex(100, 200), 0);
@@ -104,7 +104,6 @@ test("hrZoneIndex uses five zones as a percent of max heart rate", () => {
   assert.equal(hrZoneIndex(180, 200), 4);
   assert.equal(hrZoneIndex(215, 200), 4);
   assert.equal(hrZoneIndex(70, 200), 0);
-  assert.equal(hrPct(148, 185), 80);
 });
 
 test("parseMaxHr takes a whole number from 100 to 230 bpm and nothing else", () => {
@@ -118,13 +117,11 @@ test("parseMaxHr takes a whole number from 100 to 230 bpm and nothing else", () 
 
 test("summarize counts minutes in each heart rate zone from the ride's max heart rate", () => {
   assert.deepEqual(summarize(record).hrZoneMin, [0, 1, 0, 1, 0]);
-  assert.deepEqual(summarize({ ...record, maxHr: 240 }).hrZoneMin, [1, 1, 0, 0, 0]);
+  assert.deepEqual(summarize({ ...record, maxHr: 230 }).hrZoneMin, [1, 1, 0, 0, 0]);
   const noHr = { ...record, samples: record.samples.map((s) => ({ ...s, h: null })) };
   assert.equal(summarize(noHr).hrZoneMin, null);
 });
 
-test("hasRecent looks only at the last five minutes", () => {
-  const samples = [{ t: 0, h: 120 }, { t: 400_000, h: null }];
-  assert.equal(hasRecent(samples, 600_000, "h"), false);
-  assert.equal(hasRecent(samples, 200_000, "h"), true);
+test("summarize falls back to the default max heart rate when the record's is junk", () => {
+  for (const maxHr of [0, "abc", -5]) assert.deepEqual(summarize({ ...record, maxHr }).hrZoneMin, [0, 1, 0, 1, 0]);
 });

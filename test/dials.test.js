@@ -22,7 +22,7 @@ test("tracePath lifts the pen over gaps in the data", () => {
 
 test("recentGraph and reviewChart return SVG for each metric", () => {
   const samples = [{ t: 0, i: 0, s: 0, p: 150, c: 80, g: 10 }, { t: 1000, i: 0, s: 1, p: 160, c: 82, g: 10 }];
-  assert.match(recentGraph(samples, 1000, 200), /polyline/);
+  assert.match(recentGraph(samples, 1000, 200).svg, /polyline/);
   const record = { ftp: 200, baseGear: 10, samples, tracks: [{ phase: "climb", durationMs: 60_000, cadence: [60, 70], steps: [{ atSec: 0, gear: 16 }, { atSec: 30, gear: 17 }] }] };
   for (const metric of ["gear", "power", "cadence"]) assert.match(reviewChart(record, metric), /<path d="M/);
   assert.equal((reviewChart(record, "gear").match(/<rect/g) ?? []).length, 2);
@@ -43,19 +43,22 @@ const hrLines = (svg) => [...svg.matchAll(new RegExp(`<polyline points="([^"]+)"
 const ride = (hs) => hs.map((h, k) => ({ t: k * 1000, i: 0, s: k, p: 150, c: 80, g: 10, h }));
 
 test("recentGraph draws no heart rate line when the samples have none", () => {
-  const svg = recentGraph(ride([null, null, null]), 2000, 200, 185);
+  const { svg, hrRuns } = recentGraph(ride([null, null, null]), 2000, 200, 185);
   assert.equal(hrLines(svg).length, 0);
-  assert.equal(svg, recentGraph(ride([null, null, null]), 2000, 200));
+  assert.equal(hrRuns, 0);
+  assert.equal(svg, recentGraph(ride([null, null, null]), 2000, 200).svg);
   assert.doesNotMatch(svg, new RegExp(HR_COLOR));
 });
 
 test("recentGraph draws heart rate from 60 bpm at the bottom to max heart rate at the top", () => {
-  assert.deepEqual(hrLines(recentGraph(ride([60, 185]), 1000, 200)), ["877.1,150.0 880.0,10.0"]);
-  assert.deepEqual(hrLines(recentGraph(ride([60, 200, 230]), 2000, 200, 200)), ["874.1,150.0 877.1,10.0 880.0,10.0"]);
+  assert.deepEqual(hrLines(recentGraph(ride([60, 185]), 1000, 200).svg), ["877.1,150.0 880.0,10.0"]);
+  assert.deepEqual(hrLines(recentGraph(ride([60, 200, 230]), 2000, 200, 200).svg), ["874.1,150.0 877.1,10.0 880.0,10.0"]);
 });
 
 test("recentGraph breaks the heart rate line at a missing reading instead of drawing to 0", () => {
-  const lines = hrLines(recentGraph(ride([120, 121, null, 130, 131]), 4000, 200, 185));
+  const { svg, hrRuns } = recentGraph(ride([120, 121, null, 130, 131]), 4000, 200, 185);
+  const lines = hrLines(svg);
+  assert.equal(hrRuns, 2);
   assert.equal(lines.length, 2);
   for (const l of lines) assert.doesNotMatch(l, /,150\.0/);
 });
@@ -77,4 +80,18 @@ test("the Review heart rate chart scales to max heart rate and breaks at missing
   assert.equal(d, "M0.0 250.0 L304.0 20.0 M912.0 135.0");
   const old = { ...record, maxHr: undefined, samples: ride([185, 186]) };
   assert.match(reviewChart(old, "hr"), /<path d="M0\.0 20\.0 L304\.0 20\.0"/);
+});
+
+test("recentGraph reports no heart rate line when the readings are too sparse to draw one", () => {
+  assert.equal(recentGraph(ride([null, null, 150]), 2000, 200).hrRuns, 0);
+  const isolated = recentGraph(ride([120, null, 121, null, 122]), 4000, 200);
+  assert.equal(isolated.hrRuns, 0);
+  assert.equal(hrLines(isolated.svg).length, 0);
+});
+
+test("the Review heart rate chart ignores a junk max heart rate on the record", () => {
+  const track = { phase: "flat", durationMs: 4000, cadence: [85, 95], steps: [{ atSec: 0, gear: 10 }] };
+  const base = { ftp: 200, baseGear: 10, samples: ride([120, 150, 185]), tracks: [track] };
+  const expected = reviewChart(base, "hr");
+  for (const maxHr of [0, "abc", -5]) assert.equal(reviewChart({ ...base, maxHr }, "hr"), expected);
 });
