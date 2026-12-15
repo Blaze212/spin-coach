@@ -123,3 +123,16 @@ export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {
     samples: [],
   };
 }
+
+export function rideSample({ t, index, positionMs, reading, heartRate = null }) {
+  return {
+    t,
+    i: index,
+    s: Math.round(positionMs / 1000),
+    g: reading.gear ?? null,
+    c: reading.cadence ?? null,
+    p: reading.power ?? null,
+    h: heartRate ?? null,
+    d: reading.distance ?? null,
+  };
+}

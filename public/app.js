@@ -5,12 +5,13 @@ import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stop
 import { cueTexts, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
+import { connectHeartRate, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
 import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
 import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
 import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
-import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, saveFinished, saveRide } from "./history.js";
+import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, rideSample, saveFinished, saveRide } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
 const typeColor = (track) => `var(--${rideType(track)})`;
@@ -29,6 +30,8 @@ const state = {
   positionMs: 0,
   bike: null,
   reading: null,
+  hrDevice: null,
+  hr: null,
   nudge: emptyNudgeState(),
   ivPrev: null,
   beepCtx: null,
@@ -493,7 +496,7 @@ function recordSample(index, positionMs) {
   const prev = rec.samples.at(-1);
   if (prev && t - prev.t < SAMPLE_MS) return;
   rec.distanceUnit ??= r.distanceUnit;
-  rec.samples.push({ t, i: index, s: Math.round(positionMs / 1000), g: r.gear ?? null, c: r.cadence ?? null, p: r.power ?? null, h: r.heartRate ?? null, d: r.distance ?? null });
+  rec.samples.push(rideSample({ t, index, positionMs, reading: r, heartRate: heartRateNow(isFresh)?.bpm }));
 }
 
 async function finishRide() {
@@ -705,6 +708,65 @@ function stopBike() {
   renderLive();
 }
 
+const hrStatus = (msg) => ($("hr-status").textContent = msg);
+
+function bindHeartRate() {
+  $("hr-connect").addEventListener("click", () => startHeartRate("device"));
+  $("hr-sim").addEventListener("click", () => startHeartRate("sim"));
+  $("hr-disconnect").addEventListener("click", stopHeartRate);
+  reconnectSavedHeartRate();
+}
+
+async function reconnectSavedHeartRate() {
+  try {
+    const device = await savedHeartRateDevice(prefs.get("hr_id"));
+    if (!device || state.hrDevice) return;
+    await useHeartRateDevice(device);
+  } catch {
+    hrStatus("Couldn't reach your heart rate monitor. Turn on its broadcast, then click Connect heart rate.");
+  }
+}
+
+async function useHeartRateDevice(device) {
+  state.hrDevice = await connectHeartRate(device, { onReading: onHeartRate, onStatus: hrStatus });
+  prefs.set("hr_id", device.id);
+  $("hr-disconnect").classList.remove("hidden");
+}
+
+async function startHeartRate(kind) {
+  stopHeartRate();
+  try {
+    if (kind === "sim") {
+      state.hrDevice = simulatedHeartRate({ getTarget: currentTarget, onReading: onHeartRate });
+      hrStatus("Simulated HR: climbs with the target gear and cadence.");
+      $("hr-disconnect").classList.remove("hidden");
+      return;
+    }
+    hrStatus("Pick your watch or strap. On a Garmin, turn on Broadcast Heart Rate first.");
+    await useHeartRateDevice(await pickHeartRateDevice());
+  } catch (err) {
+    hrStatus(err.name === "NotFoundError" ? "No heart rate monitor picked." : String(err.message ?? err));
+  }
+}
+
+function stopHeartRate() {
+  state.hrDevice?.disconnect();
+  state.hrDevice = null;
+  state.hr = null;
+  $("hr-disconnect").classList.add("hidden");
+  hrStatus("A Garmin watch with Broadcast Heart Rate on, or a chest strap. It wins over the bike's heart rate.");
+  renderLive();
+}
+
+function onHeartRate(reading) {
+  state.hr = reading;
+  renderLive();
+}
+
+function heartRateNow(fresh) {
+  return pickHeartRate({ hr: state.hrDevice ? state.hr : null, bike: state.bike ? state.reading : null }, Date.now(), fresh);
+}
+
 function momentTargets(index, sec) {
   return targetsAt(state.ride.tracks[index], state.steps[index], sec, state.ride.baseGear);
 }
@@ -756,7 +818,9 @@ function renderLive() {
   $("zone-name").textContent = zi == null ? "" : `Zone ${zi + 1} · ${ZONES[zi].name}`;
   $("zone-name").style.color = zi == null ? "" : ZONE_COLORS[zi];
 
-  $("hr").textContent = fresh && r.heartRate ? r.heartRate : "--";
+  const hr = heartRateNow(isShowable);
+  $("hr").textContent = hr?.bpm ?? "--";
+  $("hr-source").textContent = hr?.source ?? "";
   const samples = state.record?.samples ?? [];
   $("kj").textContent = workKj(samples);
   $("graph").innerHTML = state.ride && riding ? recentGraph(samples, rideElapsed(index, state.positionMs), f) : "";
@@ -899,6 +963,7 @@ function markFired() {
 
 bindSetup();
 bindBike();
+bindHeartRate();
 loadSavedRides();
 copyRidesToFiles();
 fillVoices();

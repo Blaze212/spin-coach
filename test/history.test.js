@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, rejectedNote, rideRecord, saveFinished, saveRide } from "../public/history.js";
+import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, rejectedNote, rideRecord, rideSample, saveFinished, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -43,6 +43,13 @@ test("rideRecord keeps a climb's standing sections so Review grades the same cad
   const rec = rideRecord(ride, { ftp: 200, baseGear: 10, startedAt: 6, steps: [[{ atSec: 0, gear: 15 }], [{ atSec: 0, gear: 7 }]] });
   assert.deepEqual(rec.tracks[0].standing, standing);
   assert.equal(rec.tracks[1].standing, null);
+});
+
+test("rideSample stores the chosen heart rate, not the bike's own", () => {
+  const reading = { gear: 15, cadence: 70, power: 210, heartRate: 120, distance: 1.2 };
+  assert.deepEqual(rideSample({ t: 5000, index: 2, positionMs: 4600, reading, heartRate: 151 }), { t: 5000, i: 2, s: 5, g: 15, c: 70, p: 210, h: 151, d: 1.2 });
+  assert.equal(rideSample({ t: 0, index: 0, positionMs: 0, reading: { cadence: 80 }, heartRate: null }).h, null);
+  assert.equal(rideSample({ t: 0, index: 0, positionMs: 0, reading: { cadence: 80 } }).g, null);
 });
 
 test("mergeRides lists file rides and browser rides newest first with no duplicates", () => {

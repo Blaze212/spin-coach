@@ -191,6 +191,12 @@
             <button id="bike-other" class="hidden">Use a different bike</button>
           </div>
           <div id="bike-status" class="hint">Chrome on a laptop. Turn the console on by pedalling, then connect.</div>
+          <div class="row" style="margin-top: 8px">
+            <button id="hr-connect">Connect heart rate</button>
+            <button id="hr-sim">Simulated HR</button>
+            <button id="hr-disconnect" class="hidden">Disconnect heart rate</button>
+          </div>
+          <div id="hr-status" class="hint">A Garmin watch with Broadcast Heart Rate on, or a chest strap. It wins over the bike's heart rate.</div>
           <label><input type="checkbox" id="nudges" checked /> Coach me when I'm off target</label>
           <label for="ftp">FTP in watts</label>
           <input id="ftp" type="number" min="50" max="600" value="200" />
@@ -339,7 +345,7 @@
               <svg id="graph" viewBox="0 0 880 150" preserveAspectRatio="none" role="img" aria-label="Power and cadence over the last five minutes"></svg>
             </div>
             <div class="tiles">
-              <div class="card"><small>Heart rate</small><b id="hr">--</b></div>
+              <div class="card"><small>Heart rate</small><b id="hr">--</b><span id="hr-source" class="muted"></span></div>
               <div class="card"><small>Total work</small><b id="kj">0</b></div>
             </div>
           </div>

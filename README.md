@@ -30,6 +30,14 @@ Built for a Keiser M3i (gears 1–24). You set a flat road gear, usually 8–12,
 
 The page remembers the last bike you picked and connects to it again by itself when the page loads, so you don't have to use the picker every time. **Use a different bike** forgets it and opens the picker. For Chrome to remember the bike after a restart, also turn on "Use the new permissions backend for Web Bluetooth" in `chrome://flags`. Without it you'll see the picker again after each restart. **Simulated bike** fakes a rider for testing without the bike. The byte layout follows Keiser's M Series Direct docs (dev.keiser.com/mseries/direct).
 
+## Heart rate
+
+The Keiser's own broadcast usually has no heart rate. **Connect heart rate** in the Bike card connects to anything that sends standard Bluetooth heart rate: a Garmin watch with Broadcast Heart Rate turned on, or a chest strap. It runs alongside the bike. When both send heart rate, the watch or strap wins. The Heart rate tile says in small text where the number comes from ("Garmin", the strap's name, "bike" or "simulated"), and every saved ride reading keeps the heart rate that was showing.
+
+To broadcast from a Garmin, go to Settings > Sensors & Accessories > Wrist Heart Rate > Broadcast Heart Rate. Many models also have a heart rate broadcast control you can add to the controls menu. The exact menu varies by model. Start the broadcast before you click Connect heart rate, and keep the watch near the laptop.
+
+The page remembers the monitor you picked and connects to it again when the page loads (this needs the same "Use the new permissions backend for Web Bluetooth" flag as the bike). If the watch drops out mid-ride, the page keeps trying to reconnect: after 1 second, then 2, 4, 8 and 16, and then every 30 seconds until it's back. **Disconnect heart rate** stops it. **Simulated HR** fakes a heart rate that climbs with the target gear and cadence and drifts back down between efforts, for testing without a watch.
+
 ## Ride screen
 
 Pressing Start hides the setup column so the ride screen fills the window. **Show setup** brings it back. From top to bottom:
@@ -77,6 +85,7 @@ A template climb switches between the saddle and standing: seated at flat road +
 - `public/targets.js`: ride types, and the target gear at each moment of a song, read from the cues.
 - `public/metrics.js`: power zones, dial geometry and the ride summary used by Review.
 - `public/dials.js`: SVG for the dials, the 5-minute graph and the Review chart.
+- `public/heartrate.js`: the Bluetooth heart rate monitor (parsing, reconnecting, simulated HR), and which heart rate to show and save.
 - `public/history.js`: saving finished rides to localStorage, and merging them with the ride files for Review.
 - `rides-store.mjs`: writing saved classes to `public/rides/` and finished rides to `public/history/`.
 - `public/review.html` and `public/review.js`: the Review page.
