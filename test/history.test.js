@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, rejectedNote, rideRecord, rideSample, saveFinished, saveRide } from "../public/history.js";
+import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, rejectedNote, rideRecord, rideSample, rideTimeAt, saveFinished, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -36,6 +36,19 @@ test("rideRecord keeps only what the review needs", () => {
   assert.equal(rec.tracks[0].cues, undefined);
   assert.deepEqual(rec.tracks[0].steps, [{ atSec: 0, gear: 16 }]);
   assert.deepEqual(rec.samples, []);
+});
+
+test("rideRecord starts with an empty list of signal drops", () => {
+  const ride = { title: "T", tracks: [{ name: "A", phase: "flat", durationMs: 1000, cadence: [80, 90], gear: [10, 11] }] };
+  assert.deepEqual(rideRecord(ride, { ftp: 200, baseGear: 10, startedAt: 7, steps: [[]] }).drops, []);
+});
+
+test("rideTimeAt turns a clock time into ride time from the last tick, never below zero", () => {
+  const clock = { t: 90_000, at: 1_000_000 };
+  assert.equal(rideTimeAt(clock, 1_000_200), 90_200);
+  assert.equal(rideTimeAt(clock, 995_000), 85_000);
+  assert.equal(rideTimeAt({ t: 2000, at: 1_000_000 }, 990_000), 0);
+  assert.equal(rideTimeAt(null, 1_000_000), 0);
 });
 
 test("rideRecord keeps a climb's standing sections so Review grades the same cadence", () => {

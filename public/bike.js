@@ -45,11 +45,37 @@ export function isShowable(reading, now = Date.now()) {
   return Boolean(reading) && now - reading.at < HOLD_MS;
 }
 
-export const REWATCH_MS = 4000;
+export const REWATCH_MS = 6000;
+export const MAX_REWATCH_MS = 30000;
 
-export function needsRewatch({ watching, lastAt, startedAt, now }) {
-  if (!watching) return true;
-  return now - Math.max(lastAt ?? 0, startedAt) > REWATCH_MS;
+export function quietWait(quietRestarts) {
+  return Math.min(REWATCH_MS * 2 ** quietRestarts, MAX_REWATCH_MS);
+}
+
+export function restartWhy({ trigger = "timer", watching, lastAt, startedAt, quietRestarts = 0, now }) {
+  const quietFor = now - Math.max(lastAt ?? 0, startedAt);
+  if (trigger !== "timer") return !watching || quietFor >= STALE_MS ? trigger : null;
+  if (!watching) return "stopped";
+  return quietFor > quietWait(quietRestarts) ? "quiet" : null;
+}
+
+export function openDrop(drops, { t, at, why }) {
+  if (drops.some((d) => d.sec == null)) return drops;
+  return [...drops, { t, at, why }];
+}
+
+export function closeDrop(drops, at) {
+  const i = drops.findIndex((d) => d.sec == null);
+  if (i < 0) return drops;
+  const { t, why } = drops[i];
+  const sec = Math.round(Math.max(0, at - drops[i].at) / 100) / 10;
+  return drops.map((d, j) => (j === i ? { t, sec, why } : d));
+}
+
+export function dropText(drops) {
+  if (!Array.isArray(drops) || !drops.length) return "";
+  const lost = Math.round(drops.reduce((sum, d) => sum + (Number.isFinite(d?.sec) ? d.sec : 0), 0));
+  return `Signal dropped ${drops.length} ${drops.length === 1 ? "time" : "times"}, ${lost} s lost`;
 }
 
 function assertWatchSupport() {
@@ -81,7 +107,7 @@ export async function savedKeiser(id) {
   return findDevice(await navigator.bluetooth.getDevices(), id);
 }
 
-export async function watchKeiser(device, { onReading, onStatus }) {
+export async function watchKeiser(device, { onReading, onStatus, onRestart = () => {} }) {
   assertWatchSupport();
   const name = device.name ?? "Keiser M3";
   let abort = null;
@@ -89,6 +115,7 @@ export async function watchKeiser(device, { onReading, onStatus }) {
   let startedAt = 0;
   let busy = false;
   let restarts = 0;
+  let quietRestarts = 0;
 
   const onAdvert = (event) => {
     const data = event.manufacturerData.get(KEISER_COMPANY_ID);
@@ -96,6 +123,7 @@ export async function watchKeiser(device, { onReading, onStatus }) {
     const reading = parseKeiser(withCompanyPrefix(data));
     if (!reading) return;
     lastAt = Date.now();
+    quietRestarts = 0;
     onReading({ ...reading, at: lastAt });
   };
 
@@ -106,9 +134,11 @@ export async function watchKeiser(device, { onReading, onStatus }) {
     await device.watchAdvertisements({ signal: abort.signal });
   };
 
-  const rewatch = async () => {
+  const rewatch = async (why) => {
     if (busy) return;
     busy = true;
+    onRestart({ why, since: lastAt ?? Date.now() });
+    if (why === "quiet") quietRestarts += 1;
     try {
       await watch();
       restarts += 1;
@@ -120,25 +150,30 @@ export async function watchKeiser(device, { onReading, onStatus }) {
     }
   };
 
-  const check = () => {
-    if (document.hidden) return;
-    if (needsRewatch({ watching: device.watchingAdvertisements, lastAt, startedAt, now: Date.now() })) rewatch();
+  const check = (trigger) => {
+    const why = restartWhy({ trigger, watching: device.watchingAdvertisements, lastAt, startedAt, quietRestarts, now: Date.now() });
+    if (why) rewatch(why);
   };
+  const onTimer = () => {
+    if (!document.hidden) check("timer");
+  };
+  const onFocus = () => check("focus");
+  const onClick = () => check("click");
 
   device.addEventListener("advertisementreceived", onAdvert);
   await watch();
   onStatus(`Listening to ${name}. Pedal to wake the console. Keep this Chrome window in front.`);
-  const timer = setInterval(check, 1000);
-  window.addEventListener("focus", rewatch);
-  document.addEventListener("click", check);
+  const timer = setInterval(onTimer, 1000);
+  window.addEventListener("focus", onFocus);
+  document.addEventListener("click", onClick);
 
   return {
     name,
     id: device.id,
     disconnect() {
       clearInterval(timer);
-      window.removeEventListener("focus", rewatch);
-      document.removeEventListener("click", check);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("click", onClick);
       abort?.abort();
       device.removeEventListener("advertisementreceived", onAdvert);
     },

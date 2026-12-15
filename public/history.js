@@ -122,6 +122,7 @@ export function rideRecord(ride, { ftp, maxHr, baseGear, startedAt, steps }) {
     })),
     distanceUnit: null,
     samples: [],
+    drops: [],
   };
 }
 
@@ -136,4 +137,9 @@ export function rideSample({ t, index, positionMs, reading, heartRate = null }) 
     h: heartRate ?? null,
     d: reading.distance ?? null,
   };
+}
+
+export function rideTimeAt(clock, at) {
+  if (!clock) return 0;
+  return Math.max(0, clock.t + at - clock.at);
 }

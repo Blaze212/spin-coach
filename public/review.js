@@ -3,6 +3,7 @@ import { HR_ZONES, ZONES, coachNote, previousRide, summarize } from "./metrics.j
 import { HR_ZONE_COLORS, ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
 import { formatDuration } from "./ride.js";
+import { dropText } from "./bike.js";
 
 const $ = (id) => document.getElementById(id);
 const KEYS = {
@@ -82,6 +83,10 @@ function render() {
   const total = record.tracks.reduce((a, t) => a + t.durationMs, 0);
   $("when").textContent = `Ride review · ${dateText(record.startedAt)}`;
   $("title").replaceChildren(record.title, " ", el("span", { textContent: `· ${formatDuration(sum.durationMs)} of ${formatDuration(total)} · ${record.tracks.length} songs` }));
+
+  const drops = dropText(record.drops);
+  $("drops").textContent = drops;
+  $("drops").classList.toggle("hidden", !drops);
 
   const vs = $("vs");
   vs.classList.toggle("hidden", !prev);

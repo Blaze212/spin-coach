@@ -4,14 +4,14 @@ import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
 import { cueTexts, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
-import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
+import { closeDrop, isFresh, isShowable, openDrop, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
 import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
 import { DEFAULT_FTP, DEFAULT_MAX_HR, HR_ZONES, ZONES, ftpPct, hasRecent, hrZoneIndex, parseMaxHr, workKj, zoneIndex } from "./metrics.js";
 import { HR_ZONE_COLORS, ZONE_COLORS, cadenceDial, hrBar, powerDial, recentGraph } from "./dials.js";
-import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, rideSample, saveFinished, saveRide } from "./history.js";
+import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, rideSample, rideTimeAt, saveFinished, saveRide } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
 const typeColor = (track) => `var(--${rideType(track)})`;
@@ -37,6 +37,7 @@ const state = {
   beepCtx: null,
   steps: [],
   record: null,
+  rideClock: null,
   finished: false,
   openrouterFromEnv: false,
   voiceFromEnv: false,
@@ -431,6 +432,7 @@ async function startRide() {
     state.positionMs = 0;
     state.ivPrev = null;
     state.finished = false;
+    state.rideClock = null;
     state.record = rideRecord(state.ride, { ftp: ftp(), maxHr: maxHr(), baseGear: state.ride.baseGear, startedAt: Date.now(), steps: state.steps });
     state.beepCtx ??= new AudioContext();
     await state.beepCtx.resume();
@@ -485,6 +487,7 @@ async function tickRide() {
   if (index !== state.trackIndex) state.nudge = { ...emptyNudgeState(), lastNudgeAt: state.nudge.lastNudgeAt };
   state.trackIndex = index;
   state.positionMs = s.positionMs;
+  state.rideClock = { t: rideElapsed(index, s.positionMs), at: Date.now() };
   if (!s.paused) {
     dueCues(state.ride, index, s.positionMs, state.fired).forEach((cue) => {
       state.fired.add(cue.id);
@@ -518,6 +521,7 @@ async function finishRide() {
   if (state.finished || !state.record) return;
   state.finished = true;
   const rec = state.record;
+  rec.drops = closeDrop(rec.drops, Date.now());
   stopRide();
   $("finish").disabled = true;
   $("pause").disabled = true;
@@ -690,7 +694,7 @@ async function reconnectSavedBike() {
 }
 
 async function useKeiser(device) {
-  state.bike = await watchKeiser(device, { onReading, onStatus: bikeStatus });
+  state.bike = await watchKeiser(device, { onReading, onStatus: bikeStatus, onRestart: onBikeRestart });
   prefs.set("bike_id", device.id);
   $("bike-disconnect").classList.remove("hidden");
   $("bike-other").classList.remove("hidden");
@@ -798,8 +802,16 @@ function currentTarget() {
   return { cadence, gear: [gear, range[1]], positionMs: state.positionMs };
 }
 
+function onBikeRestart({ why, since }) {
+  const rec = state.record;
+  if (!rec || state.finished) return;
+  const at = Math.max(since, rec.startedAt);
+  rec.drops = openDrop(rec.drops, { t: rideTimeAt(state.rideClock, at), at, why });
+}
+
 function onReading(reading) {
   state.reading = reading;
+  if (state.record && !state.finished) state.record.drops = closeDrop(state.record.drops, reading.at);
   renderLive();
 }
 
