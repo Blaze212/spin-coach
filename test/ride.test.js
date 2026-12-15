@@ -398,3 +398,67 @@ test("trimToLength returns everything for no length, and at least one song", () 
   assert.equal(trimToLength(tracks, 60).length, tracks.length);
   assert.deepEqual(trimToLength([{ uri: "x", durationMs: 600_000 }], 1).length, 1);
 });
+
+const climbSongs = [tracks[0], { uri: "h", name: "Hill", artist: "H", durationMs: 240_000 }, tracks[1], { uri: "k", name: "Hill two", artist: "K", durationMs: 200_000 }, tracks[3]];
+
+test("template climbs reuse the same few seated and standing sentences on every song", () => {
+  const ride = fallbackRide(climbSongs, { style: "hills", intensity: 2, baseGear: 10 });
+  const climbs = ride.tracks.filter((t) => t.phase === "climb");
+  assert.equal(climbs.length, 2);
+  const body = (t) => t.cues.slice(1, -1).map((c) => c.text);
+  assert.deepEqual(body(climbs[0]), body(climbs[1]));
+  assert.ok(body(climbs[0]).every((text) => !/Hill|\d/.test(text)));
+});
+
+test("a template climb saves and loads with its standing sections", () => {
+  const ride = fallbackRide(climbSongs, { style: "hills", intensity: 2, baseGear: 10 });
+  const file = rideToFile(ride, "Hills");
+  assert.deepEqual(file.tracks[1].standing, ride.tracks[1].standing);
+  assert.equal(file.tracks[0].standing, undefined);
+  const loaded = rideFromFile(JSON.parse(JSON.stringify({ ...file, tracks: file.tracks.map((t) => ({ ...t, uri: `spotify:track:${t.uri}` })) })), 10);
+  assert.deepEqual(loaded.tracks[1].standing, ride.tracks[1].standing);
+  assert.equal(loaded.tracks[0].standing, null);
+});
+
+test("a saved climb without standing sections loads without them", () => {
+  const file = { tracks: [{ uri: "spotify:track:1", durationMs: 200_000, phase: "climb", cadenceMin: 60, cadenceMax: 75, gearOffsetMin: 5, gearOffsetMax: 8, cues: [] }] };
+  assert.equal(rideFromFile(file, 10).tracks[0].standing, null);
+});
+
+const aiClimb = (standing, phase = "climb") => normalizeRide({ tracks: [{ index: 0, phase, cadenceMin: 60, cadenceMax: 75, gearOffsetMin: 5, gearOffsetMax: 8, cues: [], intervals: null, standing }] }, [fourMin], "ai", 10).tracks[0].standing;
+
+test("normalizeRide keeps good AI standing sections, sorted and inside the song", () => {
+  assert.deepEqual(aiClimb([{ startSec: 150, endSec: 300 }, { startSec: 60, endSec: 90 }]), [
+    { startSec: 60, endSec: 90 },
+    { startSec: 150, endSec: 240 },
+  ]);
+});
+
+test("bad AI standing values degrade to a plain seated climb", () => {
+  assert.deepEqual(aiClimb("stand a lot"), []);
+  assert.deepEqual(aiClimb(null), []);
+  assert.deepEqual(aiClimb(undefined), []);
+  assert.deepEqual(aiClimb([null, 3, "x", { startSec: "60", endSec: 90 }, { startSec: 90, endSec: 60 }, { startSec: -10, endSec: 20 }, { startSec: 250, endSec: 260 }, { startSec: 30.5, endSec: 60 }]), []);
+  assert.deepEqual(aiClimb([{ startSec: 60, endSec: 120 }, { startSec: 100, endSec: 150 }, { startSec: 200, endSec: 205 }]), [{ startSec: 60, endSec: 120 }]);
+});
+
+test("normalizeRide keeps standing sections only on climbs", () => {
+  assert.equal(aiClimb([{ startSec: 60, endSec: 90 }], "endurance"), null);
+  assert.equal(aiClimb([{ startSec: 60, endSec: 90 }], "sprint"), null);
+});
+
+test("RIDE_SCHEMA lets the AI mark standing sections", () => {
+  const item = RIDE_SCHEMA.schema.properties.tracks.items;
+  assert.ok(item.required.includes("standing"));
+  assert.equal(item.properties.standing.type, "array");
+  assert.deepEqual(item.properties.standing.items.required, ["startSec", "endSec"]);
+  assert.equal(item.properties.standing.items.additionalProperties, false);
+});
+
+test("buildPrompt describes climbs as seated and standing sections with cadence falling as the gear rises", () => {
+  const [system] = buildPrompt(tracks, {});
+  assert.match(system.content, /seated and standing/i);
+  assert.match(system.content, /standing sections/i);
+  assert.match(system.content, /cadence comes down as the gear goes up/i);
+  assert.match(system.content, /never below 50/i);
+});

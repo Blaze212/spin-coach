@@ -116,6 +116,7 @@ export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {
       cadence: t.cadence,
       gear: t.gear,
       intervals: t.intervals ?? null,
+      standing: t.standing ?? null,
       steps: steps[i],
     })),
     distanceUnit: null,

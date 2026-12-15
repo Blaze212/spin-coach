@@ -37,7 +37,7 @@ Pressing Start hides the setup column so the ride screen fills the window. **Sho
 - A class bar with one block per song, colored by ride type (easy, flat/tempo, climb, intervals, sprint). Each block's height is the song's top gear.
 - The current song with its progress, what the coach just said, and the next cue with a countdown.
 - A countdown panel. In a sprint song it counts down each sprint and each recovery (in a Tabata, each work and rest period). In a song where the coach calls gear changes (a staircase, for example), it counts down to the next change and shows the steps. Otherwise it shows the time left in the song.
-- A cadence dial with the target band, your gear next to the target gear, and a power gauge split into 7 zones based on your FTP.
+- A cadence dial with the target band, your gear next to the target gear, and a power gauge split into 7 zones based on your FTP. On a climb, the gear card also says whether to be **Seated** or **Standing** right now.
 - Power and cadence for the last 5 minutes, plus heart rate and total work in kJ.
 
 The target gear comes from the cues. "Flat road plus six", "gear 16", "bump", "add two" and "drop three" all move it. Heads-ups that mention "next" are skipped. Set your FTP in the Bike card; it defaults to 200 W.
@@ -58,10 +58,14 @@ A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, 
 
 A template sprint song is a set of short efforts at 100–115 RPM in flat road +2 to +4, with easy spinning between: 20 seconds on and 60 off at easy, 20 on and 40 off at moderate, 30 on and 45 off at hard. The set sits in the middle of the song, and the last sprint ends at least 30 seconds before the song does. The coach says "Go!" at each sprint and "Recover" at each recovery. A tempo song holds 95–105 RPM in flat road +1 to +3 for the whole song. The Intervals and Mixed styles use both.
 
+## Climbs
+
+A template climb switches between the saddle and standing: seated at flat road +5, bump one still seated, bump one and stand, sit with the gear on, then a last bump standing to the end of the song. Each switch has its own cue. The song's cadence range is the seated cadence at the starting gear. The target drops 2 RPM for every gear above where the song started, and another 5 RPM while standing, but never below 50 RPM. At a moderate intensity that's 60–75 at the start and 50–65 standing at the top. The dial, the Seated/Standing label, the bike nudges, the simulated bike and Review's cadence grading all use the target for that moment. A climb saved before this, like the Saturday class, has no standing sections and keeps one cadence range for the whole song.
+
 ## Cues
 
 - **Templates** (default): a rule-based class plan built from your chosen style and intensity.
-- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, plus an intervals block for each sprint song, using JSON schema output. Intervals are kept only on sprint songs with 15–60 second sprints and at least 10 seconds of rest, and rounds are cut so the last sprint ends inside the song. A sprint song with no usable intervals gets the template set for the chosen intensity. On interval songs, a cue at the start of a sprint is never dropped for a cue just before it.
+- **AI**: tick "Write cues with AI". Put `OPENROUTER_API_KEY` in `.env` and the server makes the call, so the key never reaches the browser; or paste a key into the page, which keeps it in this browser's localStorage. The default model is `openai/gpt-6-luna`; `deepseek/deepseek-v4.1-flash-1017` is about half the price. The model gets the track names and lengths and returns a phase, cadence, gear range and 2 to 5 cues for each song, plus an intervals block for each sprint song and the standing sections of each climb, using JSON schema output. Intervals are kept only on sprint songs with 15–60 second sprints and at least 10 seconds of rest, and rounds are cut so the last sprint ends inside the song. A sprint song with no usable intervals gets the template set for the chosen intensity. On interval songs, a cue at the start of a sprint is never dropped for a cue just before it. Standing sections are kept only on climbs; sections shorter than 10 seconds, overlapping or outside the song are dropped, and an AI climb with no usable sections is a seated climb.
 
 ## Files
 

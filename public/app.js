@@ -7,7 +7,7 @@ import { DEFAULT_BASE, clampGear } from "./gears.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
-import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
+import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
 import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
 import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
 import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, saveFinished, saveRide } from "./history.js";
@@ -746,6 +746,7 @@ function renderLive() {
   $("gear-target").classList.toggle("range", $("gear-target").textContent.includes("–"));
   const diff = now && fresh && riding ? gearDiff(r.gear, now, now.steps, sec) : null;
   setState("gear-state", diff == null ? null : diff === 0 ? ["ok", "✓ on target"] : diff < 0 ? ["off", `↑ bump ${-diff}`] : ["off", `↓ back off ${diff}`]);
+  $("position").textContent = POSITION_LABELS[now?.position] ?? "";
 
   const f = ftp();
   $("power").textContent = power ?? "--";

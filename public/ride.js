@@ -4,7 +4,7 @@ import { validIntervals } from "./intervals.js";
 export const PHASES = {
   warmup: { label: "Warm up", cadence: [80, 90], gear: [-3, 0], cue: "Easy spin, get the legs moving and find your flat road" },
   endurance: { label: "Endurance", cadence: [85, 95], gear: [0, 1], cue: "Steady pace, find your rhythm and hold it" },
-  climb: { label: "Climb", cadence: [60, 75], gear: [5, 8], cue: "Heavy climb, stay seated and drive through the heels" },
+  climb: { label: "Climb", cadence: [60, 75], gear: [5, 8], cue: "Heavy climb, seated to start, drive through the heels" },
   tempo: { label: "Tempo", cadence: [95, 105], gear: [1, 3], cue: "Tempo. Hold a high cadence, steady, the whole song" },
   sprint: { label: "Sprints", cadence: [100, 115], gear: [2, 4], cue: "Sprint. Fast legs, moderate gear, hold it to the end" },
   recovery: { label: "Recovery", cadence: [75, 85], gear: [-3, -1], cue: "Recovery, back off and breathe" },
@@ -26,6 +26,15 @@ const SPRINT_TAIL_SEC = 30;
 const SPRINT_WORK_SEC = [15, 60];
 const MIN_REST_SEC = 10;
 const SECONDS = { 15: "fifteen", 20: "twenty", 30: "thirty", 40: "forty", 45: "forty-five", 60: "sixty" };
+
+const CLIMB_CUES = [
+  "Bump one. Shoulders down, core tight.",
+  "Bump one and stand. Hips over the pedals.",
+  "Sit, keep the gear on.",
+  "Last bump. Stand and stay up to the end.",
+];
+const MIN_STANDING_SEC = 10;
+const HEADS_UP_SEC = 15;
 
 const MIN_CUE_GAP_SEC = 12;
 const LATE_WINDOW_MS = 4000;
@@ -53,14 +62,16 @@ export function fallbackRide(tracks, { style = "mixed", intensity = 2, baseGear 
     const phase = phases[i];
     const targets = targetsFor(phase, intensity, baseGear);
     const next = phases[i + 1];
-    const intervals = phase === "sprint" ? sprintIntervals(Math.floor(track.durationMs / 1000), intensity) : null;
+    const durationSec = Math.floor(track.durationMs / 1000);
+    const intervals = phase === "sprint" ? sprintIntervals(durationSec, intensity) : null;
     return {
       ...track,
       phase,
       label: PHASES[phase].label,
       ...targets,
-      cues: templateCues(track, phase, targets, next, intensity, baseGear, intervals),
+      cues: templateCues(track, phase, targets, next, baseGear, intervals),
       intervals,
+      standing: phase === "climb" ? climbStanding(durationSec) : null,
     };
   });
   return {
@@ -94,7 +105,20 @@ function openingCue(phase, intervals, targetText) {
   return `Sprints. ${capitalize(SECONDS[intervals.workSec])} seconds hard, ${SECONDS[intervals.restSec]} easy, watch the timer. On each sprint, ${targetText}.`;
 }
 
-function templateCues(track, phase, targets, next, intensity, baseGear, intervals) {
+function climbTimes(durationSec) {
+  const body = durationSec - HEADS_UP_SEC;
+  return [1, 2, 3, 4].map((k) => Math.floor((body * k) / 5));
+}
+
+function climbStanding(durationSec) {
+  const [, stand, sit, last] = climbTimes(durationSec);
+  return [
+    { startSec: stand, endSec: sit },
+    { startSec: last, endSec: durationSec },
+  ];
+}
+
+function templateCues(track, phase, targets, next, baseGear, intervals) {
   const durationSec = Math.floor(track.durationMs / 1000);
   const { cadence, gearOffset } = targets;
   const targetText = `cadence ${cadence[0]} to ${cadence[1]}, ${spokenGear(gearOffset, baseGear)}`;
@@ -104,17 +128,13 @@ function templateCues(track, phase, targets, next, intensity, baseGear, interval
     cues.push({ atSec: Math.floor(durationSec / 2), text: "Halfway. Same cadence, don't let it fade." });
   }
   if (phase === "climb") {
-    cues.push({ atSec: Math.floor(durationSec / 3), text: "Bump one. Shoulders down, core tight." });
-    cues.push({
-      atSec: Math.floor((durationSec * 2) / 3),
-      text: intensity >= 3 ? "Bump one more and come out of the saddle." : "Bump one more. Out of the saddle if you want it.",
-    });
+    cues.push(...climbTimes(durationSec).map((atSec, i) => ({ atSec, text: CLIMB_CUES[i] })));
   }
   if (phase === "endurance" || phase === "warmup") {
     cues.push({ atSec: Math.floor(durationSec / 2), text: "Check in. Smooth circles, relaxed grip, hold that cadence." });
   }
   if (next) {
-    cues.push({ atSec: durationSec - 15, text: `Fifteen seconds. Next up, ${PHASES[next].label.toLowerCase()}.` });
+    cues.push({ atSec: durationSec - HEADS_UP_SEC, text: `Fifteen seconds. Next up, ${PHASES[next].label.toLowerCase()}.` });
   } else {
     cues.push({ atSec: durationSec - 20, text: "That's the ride. Great work today." });
   }
@@ -137,6 +157,22 @@ function songIntervals(seg, phase, durationSec, source, intensity) {
   return sprintIntervals(durationSec, intensity);
 }
 
+function validStanding(raw, durationSec) {
+  if (!Array.isArray(raw)) return [];
+  const sections = raw
+    .filter((s) => s && Number.isInteger(s.startSec) && Number.isInteger(s.endSec) && s.startSec >= 0)
+    .map((s) => ({ startSec: s.startSec, endSec: Math.min(s.endSec, durationSec) }))
+    .filter((s) => s.endSec - s.startSec >= MIN_STANDING_SEC)
+    .sort((a, b) => a.startSec - b.startSec);
+  return sections.reduce((kept, s) => (kept.length && s.startSec < kept.at(-1).endSec ? kept : [...kept, s]), []);
+}
+
+function songStanding(seg, phase, durationSec, source) {
+  if (phase !== "climb") return null;
+  if (source !== "ai" && seg?.standing == null) return null;
+  return validStanding(seg?.standing, durationSec);
+}
+
 export const RIDE_SCHEMA = {
   name: "spin_ride",
   strict: true,
@@ -152,7 +188,7 @@ export const RIDE_SCHEMA = {
         items: {
           type: "object",
           additionalProperties: false,
-          required: ["index", "phase", "cadenceMin", "cadenceMax", "gearOffsetMin", "gearOffsetMax", "intervals", "cues"],
+          required: ["index", "phase", "cadenceMin", "cadenceMax", "gearOffsetMin", "gearOffsetMax", "intervals", "standing", "cues"],
           properties: {
             index: { type: "integer" },
             phase: { type: "string", enum: Object.keys(PHASES) },
@@ -169,6 +205,15 @@ export const RIDE_SCHEMA = {
                 workSec: { type: "integer" },
                 restSec: { type: "integer" },
                 rounds: { type: "integer" },
+              },
+            },
+            standing: {
+              type: "array",
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["startSec", "endSec"],
+                properties: { startSec: { type: "integer" }, endSec: { type: "integer" } },
               },
             },
             cues: {
@@ -199,9 +244,10 @@ export function buildPrompt(tracks, { style = "mixed", intensity = 2, notes = ""
     "A sprint song is short efforts of 15 to 60 seconds at high cadence (100+ RPM) in a low to moderate gear (flat road +2 to +4), with 40 to 60 seconds of easy spinning between them. Give every sprint song an intervals block: startSec (when the first sprint starts), workSec, restSec and rounds, and make the last sprint end at least 30 seconds before the song does. Its cadence and gear ranges are the sprint targets; the app switches to recovery targets between sprints. A Tabata is a sprint song with 20 on, 10 off, 8 rounds.",
     "A tempo song holds a high cadence, 95 to 105 RPM, at flat road +1 to +3, steady for the whole song. Use tempo, not sprint, for a long high-cadence effort. Set intervals to null on every song that isn't a sprint.",
     "On a sprint song, cue each sprint as it starts and each recovery as it starts, at the interval times. Keep those cues short and reusable, for example 'Go! Twenty seconds, push past 110.' and 'Recover. Ease the gear right off.' Don't put round numbers or song names in them. When the rest is under 20 seconds, cue only the sprints; the beeps cover the rests.",
+    "A climb song mixes seated and standing sections. Its cadence range is the seated cadence at the starting gear; the app lowers the target about 2 RPM for every gear the rider bumps and 5 RPM while standing, never below 50 RPM, so the cadence comes down as the gear goes up. Give every climb its standing sections: a list of startSec and endSec, each at least 10 seconds, not overlapping; the rest of the song is seated. Cue each standing section as it starts, for example 'Bump one and stand. Hips over the pedals.', and cue the return to the saddle, for example 'Sit, keep the gear on.' Set standing to an empty list on every song that isn't a climb.",
     "In cues, call gears the way an instructor does: 'flat road plus six, that's gear 16', 'bump one', 'drop three'.",
     "The first song is a warm up and the last is a cool down.",
-    "Write 2 to 5 spoken cues per song, except a sprint song, which gets an opener, one cue per sprint, any recovery cues and the heads-up. atSec is seconds from the start of that song.",
+    "Write 2 to 5 spoken cues per song, up to 7 on a climb, except a sprint song, which gets an opener, one cue per sprint, any recovery cues and the heads-up. atSec is seconds from the start of that song.",
     "The first cue lands within the first 5 seconds and states the phase, cadence and gear.",
     "Leave at least 12 seconds between cues and end each song with a 15 second heads-up about the next one.",
     "Cues are spoken aloud over music, so keep each under 20 words, no emoji, no stage directions.",
@@ -226,6 +272,7 @@ export function normalizeRide(raw, tracks, source = "ai", baseGear = DEFAULT_BAS
     const offHi = clamp(seg?.gearOffsetMax ?? fallback.gearOffset[1], offLo, limitHi);
     const durationSec = Math.floor(track.durationMs / 1000);
     const intervals = songIntervals(seg, phase, durationSec, source, intensity);
+    const standing = songStanding(seg, phase, durationSec, source);
     const cues = (seg?.cues ?? [])
       .filter((c) => typeof c.text === "string" && c.text.trim())
       .map((c) => ({ atSec: Math.round(c.atSec), text: c.text.trim() }));
@@ -238,6 +285,7 @@ export function normalizeRide(raw, tracks, source = "ai", baseGear = DEFAULT_BAS
       gear: toGears([offLo, offHi], baseGear),
       cues: spaceCues(cues, durationSec, intervals),
       intervals,
+      standing,
     };
   });
   return {
@@ -274,6 +322,7 @@ export function rideToFile(ride, title = ride.title) {
       gearOffsetMax: t.gearOffset[1],
       cues: t.cues.map(({ atSec, text }) => ({ atSec, text })),
       ...(t.intervals ? { intervals: t.intervals } : {}),
+      ...(t.standing ? { standing: t.standing } : {}),
     })),
   };
 }

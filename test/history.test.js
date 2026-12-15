@@ -37,6 +37,14 @@ test("rideRecord keeps only what the review needs", () => {
   assert.deepEqual(rec.samples, []);
 });
 
+test("rideRecord keeps a climb's standing sections so Review grades the same cadence", () => {
+  const standing = [{ startSec: 60, endSec: 90 }];
+  const ride = { title: "T", tracks: [{ name: "A", phase: "climb", durationMs: 120_000, cadence: [60, 75], gear: [15, 18], standing }, { name: "B", phase: "recovery", durationMs: 1000, cadence: [75, 85], gear: [7, 9] }] };
+  const rec = rideRecord(ride, { ftp: 200, baseGear: 10, startedAt: 6, steps: [[{ atSec: 0, gear: 15 }], [{ atSec: 0, gear: 7 }]] });
+  assert.deepEqual(rec.tracks[0].standing, standing);
+  assert.equal(rec.tracks[1].standing, null);
+});
+
 test("mergeRides lists file rides and browser rides newest first with no duplicates", () => {
   const local = [{ id: "300", title: "C", startedAt: 300, samples: [1] }, { id: "100", title: "A", startedAt: 100, samples: [1] }];
   const files = [{ id: "400", file: "400.json", title: "D", startedAt: 400 }, { id: "300", file: "300.json", title: "C", startedAt: 300 }, { id: "200", file: "200.json", title: "B", startedAt: 200 }];
