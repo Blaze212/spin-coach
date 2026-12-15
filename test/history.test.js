@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, rideRecord, saveFinished, saveRide } from "../public/history.js";
+import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, postRideFile, rejectedNote, rideRecord, saveFinished, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -109,14 +109,15 @@ test("copyMissingRides posts only the missing rides and keeps going after a fail
   };
   const out = await copyMissingRides(browserRides, [{ id: "200" }], post);
   assert.deepEqual(posted, ["300", "100"]);
-  assert.deepEqual(out, { copied: 1, failed: 1 });
+  assert.equal(out.copied, 1);
+  assert.equal(out.failed, 1);
 });
 
 test("copyMissingRides posts nothing when every ride already has a file", async () => {
   const posted = [];
   const out = await copyMissingRides(browserRides, browserRides, async (rec) => posted.push(rec.id));
   assert.deepEqual(posted, []);
-  assert.deepEqual(out, { copied: 0, failed: 0 });
+  assert.deepEqual(out, { copied: 0, failed: 0, rejected: [] });
 });
 
 function stubFetch(result) {
@@ -137,4 +138,35 @@ test("fetchRideIndex reads the ride list, or says when it can't", async () => {
   assert.equal(await fetchRideIndex(stubFetch({ status: 500 }).fn), null);
   assert.equal(await fetchRideIndex(stubFetch({ status: 200, body: { not: "a list" } }).fn), null);
   assert.equal(await fetchRideIndex(stubFetch(new TypeError("Failed to fetch")).fn), null);
+});
+
+test("postRideFile says whether the server refused the ride", async () => {
+  const refused = async () => ({ ok: false, status: 400, text: async () => "Not a finished ride record." });
+  await assert.rejects(postRideFile({ id: "1" }, refused), (err) => err.status === 400 && /finished ride/.test(err.message));
+  const down = async () => { throw new TypeError("Failed to fetch"); };
+  await assert.rejects(postRideFile({ id: "1" }, down), (err) => err.status === undefined);
+});
+
+test("copyMissingRides keeps rides the server rejected apart from ones it couldn't reach", async () => {
+  const rides = [{ id: "4", title: "A" }, { id: "3", title: "B" }, { id: "2", title: "C" }, { id: "1", title: "D" }];
+  const answers = { 4: 400, 3: 503, 2: null, 1: "offline" };
+  const post = async (rec) => {
+    const a = answers[rec.id];
+    if (a === "offline") throw new TypeError("Failed to fetch");
+    if (a) throw Object.assign(new Error(`HTTP ${a}`), { status: a });
+  };
+  const out = await copyMissingRides(rides, [], post);
+  assert.equal(out.copied, 1);
+  assert.equal(out.failed, 2);
+  assert.deepEqual(out.rejected.map((r) => r.id), ["4"]);
+});
+
+test("rejectedNote names each rejected ride by title and date", () => {
+  const date = (ms) => `Dec ${ms}`;
+  assert.equal(rejectedNote([], date), "");
+  assert.equal(rejectedNote([{ title: "Mixed ride", startedAt: 14 }], date), "Couldn't save to file: Mixed ride, Dec 14. It's only in this browser.");
+  assert.equal(
+    rejectedNote([{ title: "Mixed ride", startedAt: 14 }, { title: "Hills", startedAt: 12 }], date),
+    "Couldn't save to file: Mixed ride, Dec 14; Hills, Dec 12. They're only in this browser.",
+  );
 });

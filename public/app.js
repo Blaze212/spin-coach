@@ -519,8 +519,9 @@ async function finishRide() {
 async function copyRidesToFiles() {
   const index = await fetchRideIndex();
   if (!index) return;
-  const { failed } = await copyMissingRides(listRides(localStorage), index, postRideFile);
-  if (failed) console.warn(`Couldn't copy ${failed} saved rides to files. They stay in this browser and are tried again next time.`);
+  const { failed, rejected } = await copyMissingRides(listRides(localStorage), index, postRideFile);
+  if (rejected.length) console.warn(`The server refused ${rejected.length} saved rides. They stay in this browser only; see Review.`);
+  if (failed) console.warn(`Couldn't reach the server to copy ${failed} saved rides. They stay in this browser and are tried again next time.`);
 }
 
 async function loadVoiceManifest() {

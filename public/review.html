@@ -58,6 +58,7 @@
       td.ok { color: var(--good); }
       td.off { color: var(--warn); }
       th + th, td + td { padding-left: 10px; }
+      .unsaved { margin: 0 0 12px; color: var(--warn); font-weight: 600; font-size: 14px; }
       .empty { text-align: center; padding: 80px 20px; color: var(--muted); }
       @media (max-width: 960px) {
         .body { flex-direction: column; align-items: stretch; }
@@ -74,6 +75,7 @@
       <nav><a href="/">Ride</a><a href="review.html" aria-current="page">Review</a><a href="library.html">Library</a></nav>
     </header>
     <main>
+      <p id="unsaved" class="unsaved hidden"></p>
       <div id="empty" class="empty hidden">
         No rides to review yet. Connect the bike, ride a class, and it shows up here when you finish.
       </div>

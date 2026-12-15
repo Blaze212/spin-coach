@@ -54,18 +54,28 @@ export function missingRides(local, index) {
   return local.filter((r) => hasId(r) && !saved.has(r.id));
 }
 
+const refused = (err) => err?.status >= 400 && err.status < 500;
+
 export async function copyMissingRides(local, index, post) {
   let copied = 0;
   let failed = 0;
+  const rejected = [];
   for (const rec of missingRides(local, index)) {
     try {
       await post(rec);
       copied++;
-    } catch {
-      failed++;
+    } catch (err) {
+      if (refused(err)) rejected.push(rec);
+      else failed++;
     }
   }
-  return { copied, failed };
+  return { copied, failed, rejected };
+}
+
+export function rejectedNote(rides, dateText) {
+  if (!rides.length) return "";
+  const names = rides.map((r) => `${r.title}, ${dateText(r.startedAt)}`).join("; ");
+  return `Couldn't save to file: ${names}. ${rides.length === 1 ? "It's" : "They're"} only in this browser.`;
 }
 
 export async function fetchRideIndex(fetchFn = fetch) {
@@ -87,7 +97,7 @@ export async function postRideFile(rec, fetchFn = fetch) {
     body: JSON.stringify(rec),
     signal: AbortSignal.timeout(5000),
   });
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw Object.assign(new Error(await res.text()), { status: res.status });
 }
 
 export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {

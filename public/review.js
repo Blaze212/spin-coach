@@ -1,4 +1,4 @@
-import { copyMissingRides, fetchRideIndex, listRides, mergeRides, openRide, postRideFile } from "./history.js";
+import { copyMissingRides, fetchRideIndex, listRides, mergeRides, openRide, postRideFile, rejectedNote } from "./history.js";
 import { ZONES, coachNote, previousRide, summarize } from "./metrics.js";
 import { ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
@@ -32,7 +32,8 @@ async function loadRide(entry) {
 const local = listRides(storage());
 const index = await fetchRideIndex();
 const rides = mergeRides(local, index ?? []);
-if (index) copyMissingRides(local, index, postRideFile);
+const shortDate = (ms) => new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+if (index) copyMissingRides(local, index, postRideFile).then(({ rejected }) => showUnsaved(rejectedNote(rejected, shortDate)));
 const params = new URLSearchParams(location.search);
 let record = null;
 let prev = null;
@@ -41,6 +42,11 @@ let metric = "gear";
 async function show(rec) {
   record = rec;
   prev = await loadRide(previousRide(rides, record));
+}
+
+function showUnsaved(note) {
+  $("unsaved").textContent = note;
+  $("unsaved").classList.toggle("hidden", !note);
 }
 
 function el(tag, props = {}, ...kids) {
