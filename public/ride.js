@@ -277,17 +277,21 @@ export function shuffle(tracks, random = Math.random) {
 }
 
 export function trimToLength(tracks, minutes) {
-  if (!(minutes > 0)) return tracks;
+  if (!(minutes > 0) || !tracks.length) return tracks;
   const target = minutes * 60_000;
   const picked = [];
   let total = 0;
   for (const track of tracks) {
     const next = total + track.durationMs;
-    if (picked.length && Math.abs(next - target) >= Math.abs(total - target)) continue;
+    if (Math.abs(next - target) >= Math.abs(total - target)) continue;
     picked.push(track);
     total = next;
   }
-  return picked;
+  return picked.length ? picked : [closestTo(tracks, target)];
+}
+
+function closestTo(tracks, target) {
+  return tracks.reduce((best, t) => (Math.abs(t.durationMs - target) < Math.abs(best.durationMs - target) ? t : best));
 }
 
 export function totalMs(tracks) {

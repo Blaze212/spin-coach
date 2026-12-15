@@ -228,6 +228,19 @@ test("whole playlist keeps every song, shuffled", () => {
   assert.notDeepEqual(picked.map((t) => t.uri), longPlaylist.map((t) => t.uri));
 });
 
+test("one long song drawn first doesn't set the ride length", () => {
+  const mixed = shuffle([...longPlaylist, song("mix", 65)], seeded(7));
+  assert.equal(mixed[0].uri, "mix");
+  const picked = trimToLength(mixed, 30);
+  assert.ok(!picked.some((t) => t.uri === "mix"));
+  assert.ok(Math.abs(totalMs(picked) - minutes(30)) <= minutes(2.5));
+});
+
+test("trimToLength falls back to the one song closest to the length when every song is too long", () => {
+  const picked = trimToLength([song("a", 90), song("b", 70), song("c", 120)], 30);
+  assert.deepEqual(picked.map((t) => t.uri), ["b"]);  assert.deepEqual(trimToLength([], 30), []);
+});
+
 test("trimToLength returns everything for no length, and at least one song", () => {
   assert.equal(trimToLength(tracks, 0), tracks);
   assert.equal(trimToLength(tracks, 60).length, tracks.length);
