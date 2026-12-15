@@ -42,7 +42,7 @@ The target gear comes from the cues. "Flat road plus six", "gear 16", "bump", "a
 
 ## Review
 
-While the bike is connected, the ride saves one reading per second. When the last song ends, or when you press **Finish ride**, the ride is saved to this browser and the Review page opens. Review shows the whole class with your gear, power or cadence drawn over the targets, your totals, time in each power zone, how often you were on target, a coach note, and a song-by-song table. It also compares your total work with the last time you rode the same class. The last 10 rides are kept in localStorage.
+While the bike is connected, the ride saves one reading per second. When the last song ends, or when you press **Finish ride**, the ride is saved to this browser and the Review page opens. Review shows the whole class with your gear, power or cadence drawn over the targets, your totals, time in each power zone, how often you were on target, a coach note, and a song-by-song table. It also compares your total work with the last time you rode the same class. The last 10 rides are kept in localStorage, and every finished ride is also written to `public/history/<id>.json` (listed in `public/history/index.json`) by the local server, so clearing the browser or switching browsers doesn't lose it. Review lists rides from both places, newest first, each ride once. If the file can't be written, the ride is still saved in the browser and Review still opens.
 
 ## Recorded voice (ElevenLabs)
 
@@ -67,5 +67,6 @@ A track in a ride file can carry `"intervals": { "startSec": 15, "workSec": 20, 
 - `public/targets.js`: ride types, and the target gear at each moment of a song, read from the cues.
 - `public/metrics.js`: power zones, dial geometry and the ride summary used by Review.
 - `public/dials.js`: SVG for the dials, the 5-minute graph and the Review chart.
-- `public/history.js`: saving finished rides to localStorage.
+- `public/history.js`: saving finished rides to localStorage, and merging them with the ride files for Review.
+- `rides-store.mjs`: writing saved classes to `public/rides/` and finished rides to `public/history/`.
 - `public/review.html` and `public/review.js`: the Review page.

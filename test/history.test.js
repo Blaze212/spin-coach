@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, listRides, rideRecord, saveRide } from "../public/history.js";
+import { KEEP_RIDES, listRides, mergeRides, rideRecord, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -35,4 +35,17 @@ test("rideRecord keeps only what the review needs", () => {
   assert.equal(rec.tracks[0].cues, undefined);
   assert.deepEqual(rec.tracks[0].steps, [{ atSec: 0, gear: 16 }]);
   assert.deepEqual(rec.samples, []);
+});
+
+test("mergeRides lists file rides and browser rides newest first with no duplicates", () => {
+  const local = [{ id: "300", title: "C", startedAt: 300, samples: [1] }, { id: "100", title: "A", startedAt: 100, samples: [1] }];
+  const files = [{ id: "400", file: "400.json", title: "D", startedAt: 400 }, { id: "300", file: "300.json", title: "C", startedAt: 300 }, { id: "200", file: "200.json", title: "B", startedAt: 200 }];
+  const rides = mergeRides(local, files);
+  assert.deepEqual(rides.map((r) => r.id), ["400", "300", "200", "100"]);
+  assert.deepEqual(rides[1].samples, [1]);
+});
+
+test("mergeRides ignores junk in the file list", () => {
+  assert.deepEqual(mergeRides([{ id: "1", startedAt: 1 }], null).map((r) => r.id), ["1"]);
+  assert.deepEqual(mergeRides([], [null, { title: "no id" }, { id: "2", startedAt: 2 }]).map((r) => r.id), ["2"]);
 });

@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fallbackRide, rideFromFile, rideToFile } from "../public/ride.js";
-import { saveClass, slugify } from "../rides-store.mjs";
+import { saveClass, saveRideRecord, slugify } from "../rides-store.mjs";
 
 const songs = [1, 2, 3, 4, 5].map((n) => ({ uri: `spotify:track:${n}`, name: `Song ${n}`, artist: "A", durationMs: 200_000 + n * 1000 }));
 
@@ -47,4 +47,75 @@ test("saveClass refuses rides with no name or without Spotify songs", () => {
 test("slugify makes a safe file name", () => {
   assert.equal(slugify("Süp Szn / 40 min!"), "s-p-szn-40-min");
   assert.equal(slugify("../.."), "ride");
+});
+
+function finished(startedAt, { title = "Mixed ride", samples = 3 } = {}) {
+  return {
+    id: String(startedAt),
+    title,
+    startedAt,
+    ftp: 200,
+    baseGear: 10,
+    tracks: [{ name: "A", artist: "B", phase: "climb", label: "Hill", durationMs: 200_000, cadence: [60, 70], gear: [15, 18], intervals: null, steps: [] }],
+    distanceUnit: "mi",
+    samples: Array.from({ length: samples }, (_, i) => ({ t: i * 1000, i: 0, s: i, g: 15, c: 65, p: 210, h: 140, d: i / 100 })),
+  };
+}
+
+function historyDir() {
+  return join(mkdtempSync(join(tmpdir(), "history-")), "history");
+}
+
+test("saveRideRecord writes one file per finished ride and lists them newest first", () => {
+  const dir = historyDir();
+  saveRideRecord(finished(1000), { dir });
+  const entry = saveRideRecord(finished(2000, { title: "Hills" }), { dir });
+  assert.deepEqual(entry, { id: "2000", file: "2000.json", title: "Hills", startedAt: 2000 });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "2000.json"), "utf8")), finished(2000, { title: "Hills" }));
+  const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8"));
+  assert.deepEqual(index.map((r) => r.id), ["2000", "1000"]);
+});
+
+test("saveRideRecord overwrites a ride saved twice instead of adding a second file", () => {
+  const dir = historyDir();
+  saveRideRecord(finished(1000, { samples: 1 }), { dir });
+  saveRideRecord(finished(1000, { samples: 5 }), { dir });
+  assert.deepEqual(readdirSync(dir).sort(), ["1000.json", "index.json"]);
+  assert.equal(JSON.parse(readFileSync(join(dir, "1000.json"), "utf8")).samples.length, 5);
+  assert.equal(JSON.parse(readFileSync(join(dir, "index.json"), "utf8")).length, 1);
+});
+
+test("saveRideRecord refuses anything that isn't a finished ride record", () => {
+  const dir = historyDir();
+  const bad = [
+    null,
+    [],
+    "ride",
+    { ...finished(1000), id: "999" },
+    { ...finished(1000), id: 1000 },
+    { ...finished(1000), startedAt: "1000" },
+    { ...finished(1000), title: 5 },
+    { ...finished(1000), tracks: [] },
+    { ...finished(1000), tracks: [{ name: "A" }] },
+    { ...finished(1000), samples: "lots" },
+    { ...finished(1000), samples: [{ p: 200 }] },
+  ];
+  for (const rec of bad) assert.throws(() => saveRideRecord(rec, { dir }), /ride record/, JSON.stringify(rec)?.slice(0, 60));
+  assert.equal(existsSync(join(dir, "index.json")), false);
+});
+
+test("saveRideRecord never writes outside the history folder", () => {
+  const dir = historyDir();
+  for (const id of ["../1000", "1000/../../x", "..", "1e3", ""]) {
+    assert.throws(() => saveRideRecord({ ...finished(1000), id }, { dir }), /ride record/, id);
+  }
+  assert.throws(() => saveRideRecord({ ...finished(-5), id: "-5" }, { dir }), /ride record/);
+  assert.deepEqual(readdirSync(join(dir, "..")), []);
+});
+
+test("saveRideRecord copes with an hour of one-second samples", () => {
+  const dir = historyDir();
+  const rec = finished(1000, { samples: 3600 });
+  saveRideRecord(rec, { dir });
+  assert.equal(JSON.parse(readFileSync(join(dir, "1000.json"), "utf8")).samples.length, 3600);
 });

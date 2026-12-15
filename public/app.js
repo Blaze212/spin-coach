@@ -496,7 +496,21 @@ function recordSample(index, positionMs) {
   rec.samples.push({ t, i: index, s: Math.round(positionMs / 1000), g: r.gear ?? null, c: r.cadence ?? null, p: r.power ?? null, h: r.heartRate ?? null, d: r.distance ?? null });
 }
 
-function finishRide() {
+async function keepRideFile(rec) {
+  try {
+    const res = await fetch("/api/history", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(rec),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) throw new Error(await res.text());
+  } catch (err) {
+    console.warn(`Couldn't save the ride to a file: ${err.message ?? err}`);
+  }
+}
+
+async function finishRide() {
   if (state.finished || !state.record) return;
   state.finished = true;
   const rec = state.record;
@@ -510,6 +524,7 @@ function finishRide() {
   }
   try {
     saveRide(localStorage, rec);
+    await keepRideFile(rec);
     location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
   } catch (err) {
     showError("play-error", `Couldn't save the ride for review: ${err.message ?? err}`);

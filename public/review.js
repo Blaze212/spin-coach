@@ -1,4 +1,4 @@
-import { listRides } from "./history.js";
+import { listRides, mergeRides } from "./history.js";
 import { ZONES, coachNote, previousRide, summarize } from "./metrics.js";
 import { ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
@@ -19,10 +19,38 @@ function storage() {
   }
 }
 
-const rides = listRides(storage());
+async function savedRides() {
+  try {
+    const res = await fetch("history/index.json", { cache: "no-store" });
+    return res.ok ? await res.json() : [];
+  } catch {
+    return [];
+  }
+}
+
+async function loadRide(entry) {
+  if (!entry || Array.isArray(entry.samples)) return entry ?? null;
+  try {
+    const res = await fetch(`history/${encodeURIComponent(entry.file)}`, { cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+const rides = mergeRides(listRides(storage()), await savedRides());
 const params = new URLSearchParams(location.search);
-let record = rides.find((r) => r.id === params.get("id")) ?? rides[0];
+let record = null;
+let prev = null;
 let metric = "gear";
+
+async function pick(entry) {
+  const rec = await loadRide(entry);
+  if (!rec) return false;
+  record = rec;
+  prev = await loadRide(previousRide(rides, record));
+  return true;
+}
 
 function el(tag, props = {}, ...kids) {
   const node = Object.assign(document.createElement(tag), props);
@@ -50,7 +78,6 @@ function render() {
   $("when").textContent = `Ride review · ${dateText(record.startedAt)}`;
   $("title").replaceChildren(record.title, " ", el("span", { textContent: `· ${formatDuration(sum.durationMs)} of ${formatDuration(total)} · ${record.tracks.length} songs` }));
 
-  const prev = previousRide(rides, record);
   const vs = $("vs");
   vs.classList.toggle("hidden", !prev);
   if (prev) {
@@ -104,15 +131,15 @@ function render() {
   );
 }
 
-function init() {
-  if (!record) {
+async function init() {
+  if (!(await pick(rides.find((r) => r.id === params.get("id")) ?? rides[0]))) {
     $("empty").classList.remove("hidden");
     return;
   }
   $("review").classList.remove("hidden");
   rides.forEach((r) => $("pick").add(new Option(`${r.title} · ${dateText(r.startedAt)}`, r.id, false, r.id === record.id)));
-  $("pick").addEventListener("change", (e) => {
-    record = rides.find((r) => r.id === e.target.value);
+  $("pick").addEventListener("change", async (e) => {
+    if (!(await pick(rides.find((r) => r.id === e.target.value)))) return;
     history.replaceState(null, "", `?id=${encodeURIComponent(record.id)}`);
     render();
   });

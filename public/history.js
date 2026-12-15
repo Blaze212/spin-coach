@@ -16,6 +16,12 @@ export function saveRide(storage, record) {
   return rides;
 }
 
+export function mergeRides(local, fromFiles) {
+  const saved = Array.isArray(fromFiles) ? fromFiles.filter((r) => typeof r?.id === "string") : [];
+  const ids = new Set(local.map((r) => r.id));
+  return [...local, ...saved.filter((r) => !ids.has(r.id))].sort((a, b) => b.startedAt - a.startedAt);
+}
+
 export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {
   return {
     id: `${startedAt}`,

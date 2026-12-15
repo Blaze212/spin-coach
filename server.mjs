@@ -4,7 +4,7 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
 import { recordCues, voiceEnv } from "./voice-render.mjs";
-import { saveClass } from "./rides-store.mjs";
+import { saveClass, saveRideRecord } from "./rides-store.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 8888);
@@ -26,6 +26,10 @@ createServer(async (req, res) => {
   }
   if (path === "/api/rides") {
     await saveRideFile(req, res);
+    return;
+  }
+  if (path === "/api/history") {
+    await saveFinishedRide(req, res);
     return;
   }
   if (path === "/api/voice") {
@@ -113,6 +117,20 @@ async function saveRideFile(req, res) {
   }
   try {
     const entry = saveClass(JSON.parse(await readBody(req)));
+    res.writeHead(200, { "Content-Type": TYPES[".json"] });
+    res.end(JSON.stringify(entry));
+  } catch (err) {
+    res.writeHead(400).end(String(err.message ?? err));
+  }
+}
+
+async function saveFinishedRide(req, res) {
+  if (req.method !== "POST" || !req.headers["content-type"]?.startsWith("application/json")) {
+    res.writeHead(400).end("POST JSON only");
+    return;
+  }
+  try {
+    const entry = saveRideRecord(JSON.parse(await readBody(req)));
     res.writeHead(200, { "Content-Type": TYPES[".json"] });
     res.end(JSON.stringify(entry));
   } catch (err) {
