@@ -267,6 +267,15 @@ export function nextCue(ride, trackIndex, positionMs) {
   return null;
 }
 
+export function shuffle(tracks, random = Math.random) {
+  const out = [...tracks];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
 export function trimToLength(tracks, minutes) {
   if (!(minutes > 0)) return tracks;
   const target = minutes * 60_000;
@@ -274,7 +283,7 @@ export function trimToLength(tracks, minutes) {
   let total = 0;
   for (const track of tracks) {
     const next = total + track.durationMs;
-    if (picked.length && Math.abs(next - target) >= Math.abs(total - target)) break;
+    if (picked.length && Math.abs(next - target) >= Math.abs(total - target)) continue;
     picked.push(track);
     total = next;
   }

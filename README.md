@@ -18,6 +18,8 @@ No dependencies. Plain ES modules in `public/`, served by `server.mjs`.
   3. Put the client ID in a `.env` file (`cp .env.example .env`, then fill in `SPOTIFY_CLIENT_ID`) and restart `npm start`, or paste it into the page. You need Spotify Premium.
   4. Only playlists you own or collaborate on are listed. Since the February 2026 API change, Spotify blocks reading the tracks of playlists you only follow.
 
+**Build ride** shuffles your Spotify playlist, then goes down the shuffled list adding songs until the ride is as close to the chosen length as it can get. A song that would take the ride further from the length is skipped, and the next one is tried, so one long song can't end the ride early. Each build gives a different mix. **Whole playlist** plays every song in a random order. Demo beat always plays its six songs in order, and a saved class always keeps its song order.
+
 ## Gears
 
 Built for a Keiser M3i (gears 1–24). You set a flat road gear, usually 8–12, and every target is counted from it: recovery is −1 to −3, sprints +2 to +4, hills +5 to +8, and steep climbs bump one gear at a time toward 24. The offsets live in `public/knowledge/activities.json`; `public/gears.js` turns them into real gears.

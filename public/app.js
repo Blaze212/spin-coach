@@ -1,4 +1,4 @@
-import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, rideToFile, totalMs, trimToLength } from "./ride.js";
+import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, rideToFile, shuffle, totalMs, trimToLength } from "./ride.js";
 import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
@@ -220,7 +220,7 @@ async function loadTracks() {
   if (!id) throw new Error("Connect Spotify and pick a playlist first, or switch to Demo beat.");
   const tracks = await spotify.playlistTracks(id);
   if (!tracks.length) throw new Error("That playlist has no playable tracks.");
-  return tracks;
+  return shuffle(tracks);
 }
 
 async function buildRide() {

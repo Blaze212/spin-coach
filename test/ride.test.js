@@ -9,8 +9,10 @@ import {
   nextCue,
   normalizeRide,
   planPhases,
+  shuffle,
   spaceCues,
   targetsFor,
+  totalMs,
   trimToLength,
 } from "../public/ride.js";
 
@@ -164,6 +166,66 @@ test("trimToLength keeps songs from the top until it is closest to the target", 
   const picked = trimToLength(songs, 40);
   assert.equal(picked.length, 11);
   assert.deepEqual(picked, songs.slice(0, 11));
+});
+
+const minutes = (m) => m * 60_000;
+const song = (uri, m) => ({ uri, name: "", artist: "", durationMs: minutes(m) });
+
+test("trimToLength skips a song that would overshoot and keeps going through the list", () => {
+  const songs = [song("a", 10), song("b", 10), song("c", 10), song("d", 3), song("long", 15), song("e", 7)];
+  const picked = trimToLength(songs, 40);
+  assert.deepEqual(picked.map((t) => t.uri), ["a", "b", "c", "d", "e"]);
+  assert.equal(totalMs(picked), minutes(40));
+});
+
+function seeded(seed) {
+  return () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+}
+
+function stopAtFirstMiss(tracks, target) {
+  let total = 0;
+  for (const [i, track] of tracks.entries()) {
+    if (i && Math.abs(total + track.durationMs - target) >= Math.abs(total - target)) break;
+    total += track.durationMs;
+  }
+  return total;
+}
+
+const longPlaylist = Array.from({ length: 40 }, (_, i) => song(`s${i}`, 2.5 + ((i * 7) % 11) * 0.5));
+
+test("shuffle returns every song in a new order and leaves the playlist alone", () => {
+  const before = longPlaylist.map((t) => t.uri);
+  const mixed = shuffle(longPlaylist, seeded(7));
+  assert.deepEqual(longPlaylist.map((t) => t.uri), before);
+  assert.deepEqual(mixed.map((t) => t.uri).sort(), [...before].sort());
+  assert.notDeepEqual(mixed.map((t) => t.uri), before);
+});
+
+test("two builds from the same long playlist pick different songs", () => {
+  const first = trimToLength(shuffle(longPlaylist, seeded(1)), 40).map((t) => t.uri);
+  const second = trimToLength(shuffle(longPlaylist, seeded(2)), 40).map((t) => t.uri);
+  assert.notDeepEqual([...first].sort(), [...second].sort());
+});
+
+test("a shuffled build lands at least as close to the length as stopping at the first miss", () => {
+  for (let seed = 1; seed <= 50; seed++) {
+    for (const length of [30, 40, 45, 60]) {
+      const mixed = shuffle(longPlaylist, seeded(seed));
+      const target = minutes(length);
+      const off = Math.abs(totalMs(trimToLength(mixed, length)) - target);
+      assert.ok(off <= Math.abs(stopAtFirstMiss(mixed, target) - target), `seed ${seed}, ${length} min`);
+    }
+  }
+});
+
+test("whole playlist keeps every song, shuffled", () => {
+  const picked = trimToLength(shuffle(longPlaylist, seeded(3)), 0);
+  assert.equal(picked.length, longPlaylist.length);
+  assert.deepEqual(picked.map((t) => t.uri).sort(), longPlaylist.map((t) => t.uri).sort());
+  assert.notDeepEqual(picked.map((t) => t.uri), longPlaylist.map((t) => t.uri));
 });
 
 test("trimToLength returns everything for no length, and at least one song", () => {
