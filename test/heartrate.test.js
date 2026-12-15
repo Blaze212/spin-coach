@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_RETRY_MS, connectHeartRate, parseHeartRate, pickHeartRate, reconnectDelay, simHeartRate, sourceLabel } from "../public/heartrate.js";
+import { MAX_RETRY_MS, connectHeartRate, heartRateSlot, parseHeartRate, pickHeartRate, reconnectDelay, simHeartRate, sourceLabel } from "../public/heartrate.js";
 import { isShowable } from "../public/bike.js";
 
 const bytes = (...b) => Uint8Array.from(b);
@@ -114,40 +114,57 @@ test("simHeartRate drifts back to resting when nothing is playing", () => {
   assert.ok(run(null, 300, 160) < 100);
 });
 
-function fakeDevice({ failConnects = 0 } = {}) {
-  const listeners = {};
-  const char = {
-    listeners: {},
+function listenerTarget() {
+  const lists = {};
+  return {
     addEventListener(type, fn) {
-      this.listeners[type] = fn;
+      (lists[type] ??= []).push(fn);
     },
-    removeEventListener(type) {
-      delete this.listeners[type];
+    removeEventListener(type, fn) {
+      lists[type] = (lists[type] ?? []).filter((f) => f !== fn);
     },
+    emit(type, event) {
+      (lists[type] ?? []).forEach((fn) => fn(event));
+    },
+    count: (type) => (lists[type] ?? []).length,
+  };
+}
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function fakeDevice() {
+  const char = {
+    ...listenerTarget(),
     startNotifications: async () => {},
     send(...b) {
-      this.listeners.characteristicvaluechanged?.({ target: { value: new DataView(Uint8Array.from(b).buffer) } });
+      this.emit("characteristicvaluechanged", { target: { value: new DataView(Uint8Array.from(b).buffer) } });
     },
   };
   const calls = [];
   const device = {
+    ...listenerTarget(),
     id: "hr-1",
     name: "Forerunner 265",
     char,
     calls,
-    addEventListener: (type, fn) => (listeners[type] = fn),
-    removeEventListener: (type) => delete listeners[type],
-    fire: (type) => listeners[type]?.(),
-    listeners,
+    onService: null,
     gatt: {
       connected: false,
       async connect() {
         calls.push("connect");
-        if (failConnects-- > 0) throw new Error("out of range");
         this.connected = true;
         return {
           getPrimaryService: async (s) => {
             calls.push(s);
+            device.onService?.();
             return {
               getCharacteristic: async (c) => {
                 calls.push(c);
@@ -167,12 +184,16 @@ function fakeDevice({ failConnects = 0 } = {}) {
 }
 
 const flush = () => new Promise((r) => setImmediate(r));
+const quiet = { onReading: () => {}, onStatus: () => {} };
+const connects = (device) => device.calls.filter((c) => c === "connect").length;
 
 test("connectHeartRate subscribes to the heart rate measurement and passes readings on", async () => {
   const device = fakeDevice();
   const readings = [];
   const conn = await connectHeartRate(device, { onReading: (r) => readings.push(r), onStatus: () => {} });
   assert.deepEqual(device.calls, ["connect", "heart_rate", "heart_rate_measurement"]);
+  assert.equal(device.char.count("characteristicvaluechanged"), 1);
+  assert.equal(device.count("gattserverdisconnected"), 1);
   device.char.send(0x00, 0x8c);
   device.char.send(0x00, 0x00);
   assert.equal(readings.length, 1);
@@ -181,16 +202,18 @@ test("connectHeartRate subscribes to the heart rate measurement and passes readi
   assert.equal(typeof readings[0].at, "number");
   assert.equal(conn.id, "hr-1");
   conn.disconnect();
+  assert.equal(device.char.count("characteristicvaluechanged"), 0);
+  assert.equal(device.count("gattserverdisconnected"), 0);
 });
 
 test("connectHeartRate reconnects after a drop on a capped backoff, and stops when disconnected", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const device = fakeDevice();
-  const conn = await connectHeartRate(device, { onReading: () => {}, onStatus: () => {} });
+  const conn = await connectHeartRate(device, quiet);
   device.gatt.connect = mock.fn(async () => {
     throw new Error("out of range");
   });
-  device.fire("gattserverdisconnected");
+  device.emit("gattserverdisconnected");
   t.mock.timers.tick(999);
   await flush();
   assert.equal(device.gatt.connect.mock.callCount(), 0);
@@ -207,25 +230,151 @@ test("connectHeartRate reconnects after a drop on a capped backoff, and stops wh
   t.mock.timers.tick(MAX_RETRY_MS * 2);
   await flush();
   assert.equal(device.gatt.connect.mock.callCount(), 2);
-  assert.equal(device.listeners.gattserverdisconnected, undefined);
+  assert.equal(device.count("gattserverdisconnected"), 0);
 });
 
-test("connectHeartRate picks the stream back up once a reconnect works", async (t) => {
+test("connectHeartRate picks the stream back up once a reconnect works, with one listener", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const device = fakeDevice();
   const readings = [];
   const conn = await connectHeartRate(device, { onReading: (r) => readings.push(r), onStatus: () => {} });
-  device.fire("gattserverdisconnected");
+  device.emit("gattserverdisconnected");
   t.mock.timers.tick(1000);
   await flush();
+  assert.equal(device.char.count("characteristicvaluechanged"), 1);
   device.char.send(0x00, 0x90);
+  assert.equal(readings.length, 1);
   assert.equal(readings.at(-1).heartRate, 144);
-  device.fire("gattserverdisconnected");
+  device.emit("gattserverdisconnected");
   t.mock.timers.tick(999);
   await flush();
-  assert.equal(device.calls.filter((c) => c === "connect").length, 2);
+  assert.equal(connects(device), 2);
   t.mock.timers.tick(1);
   await flush();
-  assert.equal(device.calls.filter((c) => c === "connect").length, 3);
+  assert.equal(connects(device), 3);
   conn.disconnect();
+});
+
+test("Disconnect during an in-flight reconnect leaves nothing subscribed or connected", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const device = fakeDevice();
+  const conn = await connectHeartRate(device, quiet);
+  const realConnect = device.gatt.connect.bind(device.gatt);
+  const pending = deferred();
+  device.gatt.connect = async () => {
+    await pending.promise;
+    return realConnect();
+  };
+  device.emit("gattserverdisconnected");
+  t.mock.timers.tick(1000);
+  await flush();
+  conn.disconnect();
+  pending.resolve();
+  await flush();
+  await flush();
+  assert.equal(device.char.count("characteristicvaluechanged"), 0);
+  assert.equal(device.gatt.connected, false);
+  assert.equal(device.count("gattserverdisconnected"), 0);
+  t.mock.timers.tick(MAX_RETRY_MS * 4);
+  await flush();
+  assert.equal(connects(device), 2);
+});
+
+test("Disconnect hangs up the GATT link even if it isn't connected yet", async () => {
+  const device = fakeDevice();
+  const conn = await connectHeartRate(device, quiet);
+  device.gatt.connected = false;
+  conn.disconnect();
+  assert.equal(device.calls.at(-1), "disconnect");
+});
+
+test("a failed first connect leaves no retry timer, listener or GATT link behind", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const device = fakeDevice();
+  device.onService = () => {
+    device.emit("gattserverdisconnected");
+    throw new Error("dropped");
+  };
+  await assert.rejects(connectHeartRate(device, quiet), /dropped/);
+  assert.equal(device.count("gattserverdisconnected"), 0);
+  assert.equal(device.char.count("characteristicvaluechanged"), 0);
+  assert.equal(device.gatt.connected, false);
+  t.mock.timers.tick(MAX_RETRY_MS * 4);
+  await flush();
+  assert.equal(connects(device), 1);
+});
+
+function fakeHandle(name) {
+  return { name, live: true, disconnect() { this.live = false; } };
+}
+
+test("two overlapping connects leave exactly one live handle, and only it reports", async () => {
+  const slot = heartRateSlot();
+  const slow = deferred();
+  const seen = [];
+  const first = fakeHandle("load");
+  let firstReport;
+  const a = slot.start(async (live) => {
+    firstReport = live((r) => seen.push(r));
+    await slow.promise;
+    return first;
+  });
+  const second = fakeHandle("picked");
+  let secondReport;
+  const b = slot.start(async (live) => {
+    secondReport = live((r) => seen.push(r));
+    return second;
+  });
+  assert.equal(await b, second);
+  slow.resolve();
+  assert.equal(await a, null);
+  assert.equal(first.live, false);
+  assert.equal(second.live, true);
+  assert.equal(slot.current, second);
+  firstReport("stale");
+  secondReport("fresh");
+  assert.deepEqual(seen, ["fresh"]);
+});
+
+test("stopping the slot during an in-flight connect disconnects it when it lands", async () => {
+  const slot = heartRateSlot();
+  const slow = deferred();
+  const handle = fakeHandle("load");
+  const pending = slot.start(async () => {
+    await slow.promise;
+    return handle;
+  });
+  slot.stop();
+  slow.resolve();
+  assert.equal(await pending, null);
+  assert.equal(handle.live, false);
+  assert.equal(slot.current, null);
+});
+
+test("starting the slot again disconnects the live handle first", async () => {
+  const slot = heartRateSlot();
+  const one = fakeHandle("sim");
+  await slot.start(async () => one);
+  const two = fakeHandle("watch");
+  await slot.start(async () => two);
+  assert.equal(one.live, false);
+  assert.equal(slot.current, two);
+  slot.stop();
+  assert.equal(two.live, false);
+});
+
+test("a stale connect that fails is ignored, a current one throws", async () => {
+  const slot = heartRateSlot();
+  const slow = deferred();
+  const stale = slot.start(async () => {
+    await slow.promise;
+    throw new Error("gone");
+  });
+  slot.stop();
+  slow.resolve();
+  assert.equal(await stale, null);
+  await assert.rejects(slot.start(async () => {
+    throw new Error("NotFound");
+  }), /NotFound/);
+  assert.equal(slot.current, null);
 });

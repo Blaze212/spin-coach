@@ -5,7 +5,7 @@ import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stop
 import { cueTexts, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
-import { connectHeartRate, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
+import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
 import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
@@ -30,7 +30,7 @@ const state = {
   positionMs: 0,
   bike: null,
   reading: null,
-  hrDevice: null,
+  hrSlot: heartRateSlot(),
   hr: null,
   nudge: emptyNudgeState(),
   ivPrev: null,
@@ -718,18 +718,22 @@ function bindHeartRate() {
 }
 
 async function reconnectSavedHeartRate() {
+  const id = prefs.get("hr_id");
+  if (!id) return;
   try {
-    const device = await savedHeartRateDevice(prefs.get("hr_id"));
-    if (!device || state.hrDevice) return;
-    await useHeartRateDevice(device);
+    await useHeartRateDevice(() => savedHeartRateDevice(id));
   } catch {
     hrStatus("Couldn't reach your heart rate monitor. Turn on its broadcast, then click Connect heart rate.");
   }
 }
 
-async function useHeartRateDevice(device) {
-  state.hrDevice = await connectHeartRate(device, { onReading: onHeartRate, onStatus: hrStatus });
-  prefs.set("hr_id", device.id);
+async function useHeartRateDevice(findDevice) {
+  const conn = await state.hrSlot.start(async (live) => {
+    const device = await findDevice();
+    return device ? connectHeartRate(device, { onReading: live(onHeartRate), onStatus: live(hrStatus) }) : null;
+  });
+  if (!conn) return;
+  prefs.set("hr_id", conn.id);
   $("hr-disconnect").classList.remove("hidden");
 }
 
@@ -737,21 +741,20 @@ async function startHeartRate(kind) {
   stopHeartRate();
   try {
     if (kind === "sim") {
-      state.hrDevice = simulatedHeartRate({ getTarget: currentTarget, onReading: onHeartRate });
+      await state.hrSlot.start(async (live) => simulatedHeartRate({ getTarget: currentTarget, onReading: live(onHeartRate) }));
       hrStatus("Simulated HR: climbs with the target gear and cadence.");
       $("hr-disconnect").classList.remove("hidden");
       return;
     }
     hrStatus("Pick your watch or strap. On a Garmin, turn on Broadcast Heart Rate first.");
-    await useHeartRateDevice(await pickHeartRateDevice());
+    await useHeartRateDevice(pickHeartRateDevice);
   } catch (err) {
     hrStatus(err.name === "NotFoundError" ? "No heart rate monitor picked." : String(err.message ?? err));
   }
 }
 
 function stopHeartRate() {
-  state.hrDevice?.disconnect();
-  state.hrDevice = null;
+  state.hrSlot.stop();
   state.hr = null;
   $("hr-disconnect").classList.add("hidden");
   hrStatus("A Garmin watch with Broadcast Heart Rate on, or a chest strap. It wins over the bike's heart rate.");
@@ -764,7 +767,7 @@ function onHeartRate(reading) {
 }
 
 function heartRateNow(fresh) {
-  return pickHeartRate({ hr: state.hrDevice ? state.hr : null, bike: state.bike ? state.reading : null }, Date.now(), fresh);
+  return pickHeartRate({ hr: state.hrSlot.current ? state.hr : null, bike: state.bike ? state.reading : null }, Date.now(), fresh);
 }
 
 function momentTargets(index, sec) {

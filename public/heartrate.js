@@ -88,14 +88,23 @@ export async function connectHeartRate(device, { onReading, onStatus }) {
     char = null;
   };
 
+  const hangUp = () => {
+    unsubscribe();
+    device.gatt.disconnect();
+  };
+
   const connect = async () => {
     const server = await device.gatt.connect();
+    if (stopped) return hangUp();
     const service = await server.getPrimaryService("heart_rate");
+    if (stopped) return hangUp();
     const next = await service.getCharacteristic("heart_rate_measurement");
+    if (stopped) return hangUp();
     unsubscribe();
     char = next;
     char.addEventListener("characteristicvaluechanged", onValue);
     await char.startNotifications();
+    if (stopped) return hangUp();
     attempt = 0;
     onStatus(`Heart rate from ${name}.`);
   };
@@ -121,11 +130,19 @@ export async function connectHeartRate(device, { onReading, onStatus }) {
     retry();
   };
 
+  const shutdown = () => {
+    stopped = true;
+    clearTimeout(timer);
+    timer = null;
+    device.removeEventListener("gattserverdisconnected", onDisconnect);
+    hangUp();
+  };
+
   device.addEventListener("gattserverdisconnected", onDisconnect);
   try {
     await connect();
   } catch (err) {
-    device.removeEventListener("gattserverdisconnected", onDisconnect);
+    shutdown();
     throw err;
   }
 
@@ -133,12 +150,43 @@ export async function connectHeartRate(device, { onReading, onStatus }) {
     name,
     label,
     id: device.id,
-    disconnect() {
-      stopped = true;
-      clearTimeout(timer);
-      device.removeEventListener("gattserverdisconnected", onDisconnect);
-      unsubscribe();
-      if (device.gatt.connected) device.gatt.disconnect();
+    disconnect: shutdown,
+  };
+}
+
+export function heartRateSlot() {
+  let token = 0;
+  let handle = null;
+
+  const drop = () => {
+    handle?.disconnect();
+    handle = null;
+  };
+
+  return {
+    get current() {
+      return handle;
+    },
+    async start(open) {
+      token += 1;
+      const mine = token;
+      drop();
+      const live = (fn) => (...args) => {
+        if (mine === token) fn(...args);
+      };
+      try {
+        const opened = await open(live);
+        if (mine === token) return (handle = opened ?? null);
+        opened?.disconnect();
+        return null;
+      } catch (err) {
+        if (mine === token) throw err;
+        return null;
+      }
+    },
+    stop() {
+      token += 1;
+      drop();
     },
   };
 }
