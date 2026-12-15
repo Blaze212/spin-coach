@@ -47,6 +47,49 @@ export async function openRide(rides, id, load) {
   return null;
 }
 
+const hasId = (r) => typeof r?.id === "string";
+
+export function missingRides(local, index) {
+  const saved = new Set((Array.isArray(index) ? index : []).filter(hasId).map((r) => r.id));
+  return local.filter((r) => hasId(r) && !saved.has(r.id));
+}
+
+export async function copyMissingRides(local, index, post) {
+  let copied = 0;
+  let failed = 0;
+  for (const rec of missingRides(local, index)) {
+    try {
+      await post(rec);
+      copied++;
+    } catch {
+      failed++;
+    }
+  }
+  return { copied, failed };
+}
+
+export async function fetchRideIndex(fetchFn = fetch) {
+  try {
+    const res = await fetchFn("history/index.json", { cache: "no-store" });
+    if (res.status === 404) return [];
+    if (!res.ok) return null;
+    const index = await res.json();
+    return Array.isArray(index) ? index : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function postRideFile(rec, fetchFn = fetch) {
+  const res = await fetchFn("/api/history", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(rec),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+
 export function rideRecord(ride, { ftp, baseGear, startedAt, steps }) {
   return {
     id: `${startedAt}`,

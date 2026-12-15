@@ -10,7 +10,7 @@ import { beepFor, intervalAt } from "./intervals.js";
 import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "./targets.js";
 import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
 import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
-import { rideRecord, saveFinished, saveRide } from "./history.js";
+import { copyMissingRides, fetchRideIndex, listRides, postRideFile, rideRecord, saveFinished, saveRide } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
 const typeColor = (track) => `var(--${rideType(track)})`;
@@ -496,16 +496,6 @@ function recordSample(index, positionMs) {
   rec.samples.push({ t, i: index, s: Math.round(positionMs / 1000), g: r.gear ?? null, c: r.cadence ?? null, p: r.power ?? null, h: r.heartRate ?? null, d: r.distance ?? null });
 }
 
-async function postRideFile(rec) {
-  const res = await fetch("/api/history", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(rec),
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!res.ok) throw new Error(await res.text());
-}
-
 async function finishRide() {
   if (state.finished || !state.record) return;
   state.finished = true;
@@ -524,6 +514,13 @@ async function finishRide() {
     return;
   }
   location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
+}
+
+async function copyRidesToFiles() {
+  const index = await fetchRideIndex();
+  if (!index) return;
+  const { failed } = await copyMissingRides(listRides(localStorage), index, postRideFile);
+  if (failed) console.warn(`Couldn't copy ${failed} saved rides to files. They stay in this browser and are tried again next time.`);
 }
 
 async function loadVoiceManifest() {
@@ -894,6 +891,7 @@ function markFired() {
 bindSetup();
 bindBike();
 loadSavedRides();
+copyRidesToFiles();
 fillVoices();
 speechSynthesis.addEventListener("voiceschanged", fillVoices);
 loadVoiceManifest()

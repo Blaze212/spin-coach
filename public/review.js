@@ -1,4 +1,4 @@
-import { listRides, mergeRides, openRide } from "./history.js";
+import { copyMissingRides, fetchRideIndex, listRides, mergeRides, openRide, postRideFile } from "./history.js";
 import { ZONES, coachNote, previousRide, summarize } from "./metrics.js";
 import { ZONE_COLORS, reviewChart } from "./dials.js";
 import { TYPES, rideType } from "./targets.js";
@@ -19,15 +19,6 @@ function storage() {
   }
 }
 
-async function savedRides() {
-  try {
-    const res = await fetch("history/index.json", { cache: "no-store" });
-    return res.ok ? await res.json() : [];
-  } catch {
-    return [];
-  }
-}
-
 async function loadRide(entry) {
   if (!entry || Array.isArray(entry.samples)) return entry ?? null;
   try {
@@ -38,7 +29,10 @@ async function loadRide(entry) {
   }
 }
 
-const rides = mergeRides(listRides(storage()), await savedRides());
+const local = listRides(storage());
+const index = await fetchRideIndex();
+const rides = mergeRides(local, index ?? []);
+if (index) copyMissingRides(local, index, postRideFile);
 const params = new URLSearchParams(location.search);
 let record = null;
 let prev = null;

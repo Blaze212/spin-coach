@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fallbackRide, rideFromFile, rideToFile } from "../public/ride.js";
+import { fallbackRide, normalizeRide, rideFromFile, rideToFile } from "../public/ride.js";
+import { rideRecord } from "../public/history.js";
 import { saveClass, saveRideRecord, slugify } from "../rides-store.mjs";
 
 const songs = [1, 2, 3, 4, 5].map((n) => ({ uri: `spotify:track:${n}`, name: `Song ${n}`, artist: "A", durationMs: 200_000 + n * 1000 }));
@@ -142,4 +143,22 @@ test("saveRideRecord leaves no temp files behind", () => {
 test("finished ride files stay out of git", () => {
   const ignored = readFileSync(new URL("../.gitignore", import.meta.url), "utf8").split("\n");
   assert.ok(ignored.includes("public/history/"));
+});
+
+test("every ride record the app produces can be saved to a file", () => {
+  const dir = historyDir();
+  const rides = [
+    fallbackRide(songs),
+    normalizeRide({}, songs),
+    rideFromFile(rideToFile(fallbackRide(songs), "Mine")),
+    fallbackRide(songs.map((s) => ({ ...s, uri: "demo:1" }))),
+  ];
+  rides.forEach((ride, n) => {
+    const startedAt = 1765700000000 + n;
+    const rec = rideRecord(ride, { ftp: 200, baseGear: 10, startedAt, steps: ride.tracks.map(() => []) });
+    const stored = JSON.parse(JSON.stringify(rec));
+    assert.doesNotThrow(() => saveRideRecord(stored, { dir }), ride.title);
+    stored.samples.push({ t: 1234.5, i: 0, s: 1, g: null, c: null, p: null, h: null, d: null });
+    assert.doesNotThrow(() => saveRideRecord(stored, { dir }), `${ride.title} with samples`);
+  });
 });

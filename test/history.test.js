@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KEEP_RIDES, listRides, mergeRides, openRide, rideRecord, saveFinished, saveRide } from "../public/history.js";
+import { KEEP_RIDES, copyMissingRides, fetchRideIndex, listRides, mergeRides, missingRides, openRide, rideRecord, saveFinished, saveRide } from "../public/history.js";
 
 function memory() {
   const data = new Map();
@@ -85,4 +85,56 @@ test("openRide opens the chosen ride, or the next one that loads", async () => {
   const tried = [];
   assert.equal(await openRide(rides, "2", async (r) => { tried.push(r.id); return null; }), null);
   assert.deepEqual(tried, ["2", "3", "1"]);
+});
+
+const browserRides = [{ id: "300", startedAt: 300 }, { id: "200", startedAt: 200 }, { id: "100", startedAt: 100 }];
+
+test("missingRides finds browser rides that have no ride file yet", () => {
+  const index = [{ id: "200", file: "200.json", startedAt: 200 }];
+  assert.deepEqual(missingRides(browserRides, index).map((r) => r.id), ["300", "100"]);
+  assert.deepEqual(missingRides(browserRides, browserRides), []);
+  assert.deepEqual(missingRides(browserRides, []).map((r) => r.id), ["300", "200", "100"]);
+});
+
+test("missingRides ignores junk on either side", () => {
+  assert.deepEqual(missingRides([null, { title: "no id" }, { id: 5 }, { id: "1" }], [null, { file: "x" }]).map((r) => r.id), ["1"]);
+  assert.deepEqual(missingRides(browserRides, null).map((r) => r.id), ["300", "200", "100"]);
+});
+
+test("copyMissingRides posts only the missing rides and keeps going after a failure", async () => {
+  const posted = [];
+  const post = async (rec) => {
+    posted.push(rec.id);
+    if (rec.id === "300") throw new Error("400 Not a finished ride record.");
+  };
+  const out = await copyMissingRides(browserRides, [{ id: "200" }], post);
+  assert.deepEqual(posted, ["300", "100"]);
+  assert.deepEqual(out, { copied: 1, failed: 1 });
+});
+
+test("copyMissingRides posts nothing when every ride already has a file", async () => {
+  const posted = [];
+  const out = await copyMissingRides(browserRides, browserRides, async (rec) => posted.push(rec.id));
+  assert.deepEqual(posted, []);
+  assert.deepEqual(out, { copied: 0, failed: 0 });
+});
+
+function stubFetch(result) {
+  const calls = [];
+  const fn = async (url, init) => {
+    calls.push(url);
+    if (result instanceof Error) throw result;
+    return { ok: result.status === 200, status: result.status, json: async () => result.body };
+  };
+  return { fn, calls };
+}
+
+test("fetchRideIndex reads the ride list, or says when it can't", async () => {
+  const ok = stubFetch({ status: 200, body: [{ id: "1" }] });
+  assert.deepEqual(await fetchRideIndex(ok.fn), [{ id: "1" }]);
+  assert.deepEqual(ok.calls, ["history/index.json"]);
+  assert.deepEqual(await fetchRideIndex(stubFetch({ status: 404 }).fn), []);
+  assert.equal(await fetchRideIndex(stubFetch({ status: 500 }).fn), null);
+  assert.equal(await fetchRideIndex(stubFetch({ status: 200, body: { not: "a list" } }).fn), null);
+  assert.equal(await fetchRideIndex(stubFetch(new TypeError("Failed to fetch")).fn), null);
 });
