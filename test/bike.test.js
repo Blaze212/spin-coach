@@ -81,7 +81,7 @@ function ride(readings, start = SETTLE_MS) {
 
 test("a gear that stays low for 8 seconds gets one nudge", () => {
   const said = ride(Array(12).fill(at(70, 13)));
-  assert.deepEqual(said, [[SUSTAIN_MS, "You're in gear 13. Bump up to 15."]]);
+  assert.deepEqual(said, [[SUSTAIN_MS, "Too light for this one. Find gear 15."]]);
 });
 
 test("a brief dip does not nudge", () => {
@@ -91,19 +91,19 @@ test("a brief dip does not nudge", () => {
 
 test("gear wins over cadence, then the coach waits before nudging again", () => {
   const said = ride(Array(40).fill(at(50, 13)));
-  assert.equal(said[0][1], "You're in gear 13. Bump up to 15.");
+  assert.equal(said[0][1], "Too light for this one. Find gear 15.");
   assert.ok(said[1][0] - said[0][0] >= GAP_MS);
 });
 
 test("cadence nudges when gear is fine, with slack around the range", () => {
   assert.deepEqual(ride(Array(10).fill(at(58, 16))), []);
-  assert.deepEqual(ride(Array(10).fill(at(50, 16))), [[SUSTAIN_MS, "Cadence 50. Lift it to 60."]]);
-  assert.deepEqual(ride(Array(10).fill(at(90, 16))), [[SUSTAIN_MS, "Cadence 90. Settle it back to 75."]]);
+  assert.deepEqual(ride(Array(10).fill(at(50, 16))), [[SUSTAIN_MS, "Legs are slowing down. Get back up to 60."]]);
+  assert.deepEqual(ride(Array(10).fill(at(90, 16))), [[SUSTAIN_MS, "Easy, you're running away from it. Bring the legs back to 75."]]);
 });
 
 test("one gear over the top is fine, two over gets a nudge", () => {
   assert.deepEqual(ride(Array(10).fill(at(70, 19))), []);
-  assert.deepEqual(ride(Array(10).fill(at(70, 20))), [[SUSTAIN_MS, "You're in gear 20. Drop to 18."]]);
+  assert.deepEqual(ride(Array(10).fill(at(70, 20))), [[SUSTAIN_MS, "That's more than we need here. Come down to gear 18."]]);
 });
 
 test("no nudges in the first 12 seconds of a song", () => {
@@ -128,7 +128,7 @@ function intervalRide(steps) {
 test("off-target timing starts over when a sprint switches to recovery", () => {
   const work = Array.from({ length: 5 }, (_, i) => ({ reading: at(105, 11), track: sprintWork, period: { key: "work:1", leftMs: (5 - i) * 1000 + 15_000 } }));
   const rest = Array.from({ length: 12 }, (_, i) => ({ reading: at(80, 11), track: sprintRest, period: { key: "rest:1", leftMs: (40 - i) * 1000 } }));
-  assert.deepEqual(intervalRide([...work, ...rest]), [[5000 + SUSTAIN_MS, "You're in gear 11. Drop to 9."]]);
+  assert.deepEqual(intervalRide([...work, ...rest]), [[5000 + SUSTAIN_MS, "That's more than we need here. Come down to gear 9."]]);
 });
 
 test("no nudge with under five seconds left in a work or rest period", () => {
@@ -138,7 +138,7 @@ test("no nudge with under five seconds left in a work or rest period", () => {
 
 test("the tail of a sprint song after the last round still nudges", () => {
   const tail = Array.from({ length: 10 }, () => ({ reading: at(80, 13), track: sprintRest, period: { key: "done:3", leftMs: 50_000 } }));
-  assert.deepEqual(intervalRide(tail), [[SUSTAIN_MS, "You're in gear 13. Drop to 9."]]);
+  assert.deepEqual(intervalRide(tail), [[SUSTAIN_MS, "That's more than we need here. Come down to gear 9."]]);
 });
 
 test("restartWhy restarts a stopped watch at once", () => {

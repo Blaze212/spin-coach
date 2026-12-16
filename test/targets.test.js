@@ -235,7 +235,7 @@ test("off-target nudges use the climb's cadence for that moment", () => {
     state = out.state;
     if (out.text) said.push(out.text);
   }
-  assert.deepEqual(said, [`Cadence ${now.cadence[0] - 5}. Lift it to ${now.cadence[0]}.`]);
+  assert.deepEqual(said, [`Legs are slowing down. Get back up to ${now.cadence[0]}.`]);
 });
 
 test("POSITION_LABELS names seated and standing for the ride screen", () => {

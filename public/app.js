@@ -489,7 +489,7 @@ async function tickRide() {
   if (!s) return;
   const index = findTrackIndex(state.ride, s.uris, state.trackIndex);
   if (index < 0) return;
-  if (index !== state.trackIndex) state.nudge = { ...emptyNudgeState(), lastNudgeAt: state.nudge.lastNudgeAt };
+  if (index !== state.trackIndex) state.nudge = { ...emptyNudgeState(), lastNudgeAt: state.nudge.lastNudgeAt, count: state.nudge.count };
   state.trackIndex = index;
   state.positionMs = s.positionMs;
   state.rideClock = { t: rideElapsed(index, s.positionMs), at: Date.now() };

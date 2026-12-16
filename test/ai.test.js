@@ -8,6 +8,7 @@ async function failWith(status, apiKey) {
   const real = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init) => {
+    if (url === "coach-voice.md") return new Response("guide");
     calls.push({ url, init });
     return new Response('{"error":{"message":"Missing Authentication header","code":401}}', { status });
   };

@@ -52,9 +52,9 @@ test("targetsFor keeps easy phases below flat road at any intensity", () => {
 test("template cues speak gears the way an instructor does", () => {
   const ride = fallbackRide(tracks, { style: "hills", baseGear: 11 });
   assert.equal(ride.baseGear, 11);
-  assert.match(ride.tracks[1].cues[0].text, /flat road plus 5, gear 16 to 19\./);
+  assert.match(ride.tracks[1].cues[0].text, /flat road plus 5, gear 16\./i);
   assert.match(ride.tracks[1].cues[1].text, /^Bump one\./);
-  assert.match(ride.tracks[0].cues[0].text, /flat road minus 3, gear 8 to 11\./);
+  assert.match(ride.tracks[0].cues[0].text, /flat road minus 3, gear 8\./i);
 });
 
 test("fallbackRide gives every track an opening cue and a heads-up", () => {
@@ -136,7 +136,7 @@ test("tempo holds a high cadence a notch above flat road for the whole song", ()
   assert.ok(tempo, "intervals style has a tempo song");
   assert.equal(tempo.label, "Tempo");
   assert.ok(!tempo.intervals);
-  assert.match(tempo.cues[0].text, /^Tempo\..*Cadence 95 to 105/);
+  assert.match(tempo.cues[0].text, /95 to 105/);
   assert.ok(tempo.cues.some((c) => /^Halfway/.test(c.text)));
 });
 
