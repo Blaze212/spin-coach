@@ -1,9 +1,10 @@
-import { findDevice, isFresh } from "./bike.js";
+import { HOLD_MS, findDevice, isFresh } from "./bike.js";
 
 const MIN_BPM = 30;
 const MAX_BPM = 230;
 export const MAX_RETRY_MS = 30000;
 const FIRST_RETRY_MS = 1000;
+export const QUIET_MS = HOLD_MS;
 const RESTING_BPM = 75;
 
 export function parseHeartRate(data) {
@@ -13,7 +14,6 @@ export function parseHeartRate(data) {
   const wide = flags & 0x01;
   if (wide && b.length < 3) return null;
   const contact = flags & 0x04 ? Boolean(flags & 0x02) : null;
-  if (contact === false) return null;
   const heartRate = wide ? b[1] | (b[2] << 8) : b[1];
   if (heartRate < MIN_BPM || heartRate > MAX_BPM) return null;
   return { heartRate, contact };
@@ -29,7 +29,7 @@ export function pickHeartRate({ hr, bike } = {}, now = Date.now(), fresh = isFre
   return null;
 }
 
-const GARMIN = /garmin|forerunner|f[eē]nix|venu|vivoactive|epix|instinct|enduro|hrm-/i;
+const GARMIN = /garmin|forerunner|f[eē]nix|venu|vivoactive|epix|instinct|enduro|hrm[-\s]?(\d|pro|dual|fit|run|swim|tri)/i;
 
 export function sourceLabel(name) {
   const trimmed = (name ?? "").trim();
@@ -75,15 +75,27 @@ export async function connectHeartRate(device, { onReading, onStatus }) {
   const label = sourceLabel(device.name);
   let char = null;
   let timer = null;
+  let quietTimer = null;
   let attempt = 0;
   let stopped = false;
 
+  const watchForQuiet = () => {
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(() => {
+      onStatus(`${name} is connected but isn't sending a heart rate. Wet a strap's pads and wear it snug, or turn on a watch's broadcast. If it stays quiet, click Connect heart rate again.`);
+    }, QUIET_MS);
+  };
+
   const onValue = (event) => {
     const reading = parseHeartRate(event.target.value);
-    if (reading) onReading({ heartRate: reading.heartRate, label, at: Date.now() });
+    if (!reading) return;
+    onReading({ heartRate: reading.heartRate, label, at: Date.now() });
+    onStatus(`${reading.heartRate} bpm from ${name}.`);
+    watchForQuiet();
   };
 
   const unsubscribe = () => {
+    clearTimeout(quietTimer);
     char?.removeEventListener("characteristicvaluechanged", onValue);
     char = null;
   };
@@ -103,10 +115,11 @@ export async function connectHeartRate(device, { onReading, onStatus }) {
     unsubscribe();
     char = next;
     char.addEventListener("characteristicvaluechanged", onValue);
+    onStatus(`Connected to ${name}. Waiting for its first heart rate.`);
+    watchForQuiet();
     await char.startNotifications();
     if (stopped) return hangUp();
     attempt = 0;
-    onStatus(`Heart rate from ${name}.`);
   };
 
   const retry = () => {

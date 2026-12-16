@@ -1,6 +1,6 @@
 import { test, mock } from "node:test";
 import assert from "node:assert/strict";
-import { MAX_RETRY_MS, connectHeartRate, heartRateSlot, parseHeartRate, pickHeartRate, reconnectDelay, simHeartRate, sourceLabel } from "../public/heartrate.js";
+import { MAX_RETRY_MS, QUIET_MS, connectHeartRate, heartRateSlot, parseHeartRate, pickHeartRate, reconnectDelay, simHeartRate, sourceLabel } from "../public/heartrate.js";
 import { isShowable } from "../public/bike.js";
 
 const bytes = (...b) => Uint8Array.from(b);
@@ -23,8 +23,9 @@ test("parseHeartRate reports sensor contact when the device supports it", () => 
   assert.equal(parseHeartRate(bytes(0x02, 0x8c)).contact, null);
 });
 
-test("parseHeartRate treats a strap that reports no skin contact as no reading", () => {
-  assert.equal(parseHeartRate(bytes(0x04, 0x8c)), null);
+test("parseHeartRate keeps a real heart rate even when the monitor says it has no skin contact", () => {
+  assert.deepEqual(parseHeartRate(bytes(0x04, 0x8c)), { heartRate: 140, contact: false });
+  assert.equal(parseHeartRate(bytes(0x04, 0x00)), null);
 });
 
 test("parseHeartRate isn't confused by energy expended and RR intervals after the value", () => {
@@ -82,6 +83,7 @@ test("sourceLabel says Garmin for Garmin watches and straps, otherwise the devic
   assert.equal(sourceLabel("Forerunner 265"), "Garmin");
   assert.equal(sourceLabel("fenix 7"), "Garmin");
   assert.equal(sourceLabel("HRM-Pro:123456"), "Garmin");
+  assert.equal(sourceLabel("HRM200:123456"), "Garmin");
   assert.equal(sourceLabel("Polar H10 1A2B3C4D"), "Polar H10 1A2B3C");
   assert.equal(sourceLabel(""), "HR monitor");
   assert.equal(sourceLabel(undefined), "HR monitor");
@@ -377,4 +379,51 @@ test("a stale connect that fails is ignored, a current one throws", async () => 
     throw new Error("NotFound");
   }), /NotFound/);
   assert.equal(slot.current, null);
+});
+
+test("the status says connected, then the live number, then that the monitor went quiet", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const device = fakeDevice();
+  const status = [];
+  const conn = await connectHeartRate(device, { onReading: () => {}, onStatus: (m) => status.push(m) });
+  assert.equal(status.at(-1), "Connected to Forerunner 265. Waiting for its first heart rate.");
+  device.char.send(0x00, 0x8c);
+  assert.equal(status.at(-1), "140 bpm from Forerunner 265.");
+  t.mock.timers.tick(QUIET_MS - 1);
+  assert.equal(status.at(-1), "140 bpm from Forerunner 265.");
+  t.mock.timers.tick(1);
+  assert.match(status.at(-1), /Forerunner 265 is connected but isn't sending a heart rate/);
+  device.char.send(0x00, 0x8d);
+  assert.equal(status.at(-1), "141 bpm from Forerunner 265.");
+  conn.disconnect();
+});
+
+test("a monitor that links up but never sends says so, and Disconnect silences it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const device = fakeDevice();
+  const status = [];
+  const conn = await connectHeartRate(device, { onReading: () => {}, onStatus: (m) => status.push(m) });
+  device.char.send(0x00, 0x00);
+  t.mock.timers.tick(QUIET_MS);
+  assert.match(status.at(-1), /isn't sending a heart rate/);
+  device.char.send(0x00, 0x8c);
+  conn.disconnect();
+  const before = status.length;
+  t.mock.timers.tick(QUIET_MS * 2);
+  assert.equal(status.length, before);
+});
+
+test("a dropped monitor shows the retry message, not the quiet one", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const device = fakeDevice();
+  const status = [];
+  const conn = await connectHeartRate(device, { onReading: () => {}, onStatus: (m) => status.push(m) });
+  device.gatt.connect = async () => {
+    throw new Error("out of range");
+  };
+  device.emit("gattserverdisconnected");
+  t.mock.timers.tick(QUIET_MS);
+  await flush();
+  assert.ok(status.every((m) => !/isn't sending/.test(m)), status.join());
+  conn.disconnect();
 });
