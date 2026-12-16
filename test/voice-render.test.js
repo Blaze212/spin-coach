@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cueKey } from "../public/voice.js";
-import { missingTexts, recordCues, voiceEnv } from "../voice-render.mjs";
+import { missingTexts, recordCues, voiceEnv, recordInTurn } from "../voice-render.mjs";
 
 test("voiceEnv needs both the key and a voice", () => {
   assert.equal(voiceEnv({ ELEVENLABS_API_KEY: "k" }), null);
@@ -38,4 +38,27 @@ test("recordCues stops on an ElevenLabs error", async () => {
   const dir = mkdtempSync(join(tmpdir(), "voice-"));
   const fetchImpl = async () => new Response("quota", { status: 401 });
   await assert.rejects(recordCues(["A"], { key: "k", voiceId: "v", model: "m", dir, fetchImpl }), /ElevenLabs 401: quota/);
+});
+
+test("asking for the same lines twice at once records each line once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-"));
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, 5));
+    return new Response("mp3");
+  };
+  const opts = { key: "k", voiceId: "v", model: "m", dir, fetchImpl };
+  const [a, b] = await Promise.all([recordInTurn(["One.", "Two."], opts), recordInTurn(["Two.", "One.", "Three."], opts)]);
+  assert.equal(calls, 3);
+  assert.deepEqual([a.recorded, b.recorded], [2, 1]);
+});
+
+test("a failed batch doesn't block the next one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-"));
+  const opts = { key: "k", voiceId: "v", model: "m", dir };
+  const bad = recordInTurn(["One."], { ...opts, fetchImpl: async () => new Response("no", { status: 500 }) });
+  const good = recordInTurn(["One."], { ...opts, fetchImpl: async () => new Response("mp3") });
+  await assert.rejects(bad, /ElevenLabs 500/);
+  assert.equal((await good).recorded, 1);
 });

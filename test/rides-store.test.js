@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fallbackRide, normalizeRide, rideFromFile, rideToFile } from "../public/ride.js";
 import { rideRecord } from "../public/history.js";
-import { saveClass, saveRideRecord, slugify } from "../rides-store.mjs";
+import { renameClass, saveClass, saveRideRecord, slugify } from "../rides-store.mjs";
 
 const songs = [1, 2, 3, 4, 5].map((n) => ({ uri: `spotify:track:${n}`, name: `Song ${n}`, artist: "A", durationMs: 200_000 + n * 1000 }));
 
@@ -43,6 +43,24 @@ test("saveClass refuses rides with no name or without Spotify songs", () => {
   assert.throws(() => saveClass(rideToFile(fallbackRide(songs), "  "), { dir }), /name/);
   const demo = songs.map((s) => ({ ...s, uri: "demo:1" }));
   assert.throws(() => saveClass(rideToFile(fallbackRide(demo), "Demo"), { dir }), /Spotify/);
+});
+
+test("renameClass changes the name in the file and the list, and keeps the file", () => {
+  const dir = tempRides();
+  const { file } = saveClass(rideToFile(fallbackRide(songs), "Mixed ride"), { dir, today: "2026-12-14" });
+  assert.deepEqual(renameClass({ file, title: " Leg day " }, { dir }), { file, title: "Leg day", minutes: 17 });
+  const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8"));
+  assert.deepEqual(index.map((r) => r.title), ["Leg day", "Old"]);
+  const saved = JSON.parse(readFileSync(join(dir, file), "utf8"));
+  assert.equal(saved.title, "Leg day");
+  assert.equal(saved.tracks.length, 5);
+});
+
+test("renameClass only touches classes on the list", () => {
+  const dir = tempRides();
+  for (const file of ["../index.json", "index.json", "nope.json", undefined]) assert.throws(() => renameClass({ file, title: "X" }, { dir }), /saved class/);
+  const { file } = saveClass(rideToFile(fallbackRide(songs), "Mixed ride"), { dir });
+  assert.throws(() => renameClass({ file, title: " " }, { dir }), /name/);
 });
 
 test("slugify makes a safe file name", () => {

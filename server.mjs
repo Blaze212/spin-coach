@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
-import { recordCues, voiceEnv } from "./voice-render.mjs";
-import { saveClass, saveRideRecord } from "./rides-store.mjs";
+import { recordInTurn, voiceEnv } from "./voice-render.mjs";
+import { renameClass, saveClass, saveRideRecord } from "./rides-store.mjs";
 import { isLocalHost, readBody } from "./request.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "public");
@@ -20,8 +20,9 @@ const TYPES = {
 };
 
 const API = {
-  "/api/rides": saveRideFile,
-  "/api/history": saveFinishedRide,
+  "/api/rides": (body, res) => answerWith(saveClass, body, res),
+  "/api/rides/rename": (body, res) => answerWith(renameClass, body, res),
+  "/api/history": (body, res) => answerWith(saveRideRecord, body, res),
   "/api/voice": recordVoice,
   "/api/openrouter": proxyOpenRouter,
 };
@@ -103,7 +104,7 @@ async function recordVoice(body, res) {
       res.writeHead(400).end("texts must be a list of short strings");
       return;
     }
-    const { manifest, recorded } = await recordCues(texts, env);
+    const { manifest, recorded } = await recordInTurn(texts, env);
     if (recorded) console.log(`Recorded ${recorded} new cues with ElevenLabs`);
     res.writeHead(200, { "Content-Type": TYPES[".json"] });
     res.end(JSON.stringify({ manifest, recorded }));
@@ -112,19 +113,9 @@ async function recordVoice(body, res) {
   }
 }
 
-async function saveRideFile(body, res) {
+async function answerWith(save, body, res) {
   try {
-    const entry = saveClass(JSON.parse(body));
-    res.writeHead(200, { "Content-Type": TYPES[".json"] });
-    res.end(JSON.stringify(entry));
-  } catch (err) {
-    res.writeHead(400).end(String(err.message ?? err));
-  }
-}
-
-async function saveFinishedRide(body, res) {
-  try {
-    const entry = saveRideRecord(JSON.parse(body));
+    const entry = save(JSON.parse(body));
     res.writeHead(200, { "Content-Type": TYPES[".json"] });
     res.end(JSON.stringify(entry));
   } catch (err) {

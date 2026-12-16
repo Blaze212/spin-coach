@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import { keepLastRide, lastRide,
   RIDE_SCHEMA,
   buildPrompt,
   dueCues,
@@ -492,4 +492,33 @@ test("a template climb too short for its sections is a plain seated climb", () =
   assert.ok(short.cues.some((c) => /^Bump one\./.test(c.text)));
   assert.match(short.cues.at(-1).text, /Next up/);
   short.cues.slice(1).forEach((c, i) => assert.ok(c.atSec - short.cues[i].atSec >= 12));
+});
+
+function fakeStorage(setItem) {
+  const data = new Map();
+  return { getItem: (k) => data.get(k) ?? null, setItem: setItem ?? ((k, v) => data.set(k, v)) };
+}
+
+test("the last open ride comes back exactly as it was built", () => {
+  const storage = fakeStorage();
+  const ride = fallbackRide(climbSongs, { style: "mixed", intensity: 3, baseGear: 12 });
+  keepLastRide(storage, ride);
+  assert.deepEqual(lastRide(storage), ride);
+  const newer = fallbackRide(climbSongs, { style: "hills" });
+  keepLastRide(storage, newer);
+  assert.equal(lastRide(storage).title, newer.title);
+});
+
+test("lastRide gives nothing when there is no usable ride", () => {
+  assert.equal(lastRide(fakeStorage()), null);
+  for (const bad of ["{", "null", "{}", '{"tracks":[]}', '{"tracks":[{"uri":"a"}]}']) {
+    assert.equal(lastRide({ getItem: () => bad }), null, bad);
+  }
+});
+
+test("a full browser storage doesn't stop a ride from opening", () => {
+  const full = fakeStorage(() => {
+    throw new Error("QuotaExceededError");
+  });
+  assert.doesNotThrow(() => keepLastRide(full, fallbackRide(climbSongs)));
 });

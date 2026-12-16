@@ -1,4 +1,4 @@
-import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, rideToFile, shuffle, totalMs, trimToLength } from "./ride.js";
+import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, keepLastRide, lastRide, nextCue, rideFromFile, rideToFile, shuffle, totalMs, trimToLength } from "./ride.js";
 import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
@@ -134,7 +134,7 @@ function bindSetup() {
   $("load-ride").addEventListener("click", loadSavedRide);
   $("export-library").addEventListener("click", exportLibrary);
   $("save-playlist").addEventListener("click", savePlaylist);
-  $("save-class").addEventListener("click", saveClass);
+  $("save-class").addEventListener("click", () => storeRide(state.ride, $("class-name").value.trim()));
   $("start").addEventListener("click", startRide);
   $("pause").addEventListener("click", togglePause);
   $("next").addEventListener("click", () => state.transport?.next());
@@ -259,11 +259,9 @@ async function buildRide() {
     };
     const key = $("or-key").value.trim();
     if ($("use-ai").checked && !key && !state.openrouterFromEnv) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
-    useRide(
-      $("use-ai").checked
-        ? await generateRide(tracks, opts, { apiKey: key, model: $("model").value })
-        : fallbackRide(tracks, opts),
-    );
+    const ride = $("use-ai").checked ? await generateRide(tracks, opts, { apiKey: key, model: $("model").value }) : fallbackRide(tracks, opts);
+    useRide(ride);
+    if (isSavable(ride)) await storeRide(ride, $("class-name").value);
   } catch (err) {
     showError("gen-error", err);
   } finally {
@@ -272,8 +270,25 @@ async function buildRide() {
   }
 }
 
+function reopenLastRide() {
+  const ride = state.ride ? null : lastRide(localStorage);
+  if (!ride) return;
+  useRide(ride);
+  $("save-result").textContent = "This is the last ride you had open.";
+}
+
+function isSavable(ride) {
+  return ride.source !== "curated" && ride.tracks.every((t) => t.uri.startsWith("spotify:track:"));
+}
+
+function defaultClassName(ride) {
+  const built = new Date().toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${ride.title}, ${built}`;
+}
+
 function useRide(ride) {
   state.ride = ride;
+  keepLastRide(localStorage, ride);
   state.steps = ride.tracks.map((t) => gearSteps(t, ride.baseGear));
   state.fired = new Set();
   state.trackIndex = 0;
@@ -284,10 +299,10 @@ function useRide(ride) {
   $("start").disabled = false;
   $("save-playlist").classList.toggle("hidden", !spotify.isLoggedIn() || !ride.tracks.every((t) => t.uri.startsWith("spotify:")));
   $("save-result").textContent = "";
-  const savable = ride.source !== "curated" && ride.tracks.every((t) => t.uri.startsWith("spotify:track:"));
-  $("save-class-row").classList.toggle("hidden", !savable);
+  $("save-class-row").classList.toggle("hidden", !isSavable(ride));
+  $("save-class").textContent = ride.file ? "Rename" : "Save class";
   $("save-class").disabled = false;
-  $("class-name").value = `${ride.title}, ${Math.round(totalMs(ride.tracks) / 60000)} min`;
+  $("class-name").value = ride.savedAs ?? defaultClassName(ride);
   recordRideVoice(ride);
 }
 
@@ -312,22 +327,28 @@ async function recordRideVoice(ride) {
   }
 }
 
-async function saveClass() {
+async function storeRide(ride, title) {
   showError("play-error", null);
   $("save-class").disabled = true;
   try {
-    const res = await fetch("/api/rides", {
+    const res = await fetch(ride.file ? "/api/rides/rename" : "/api/rides", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rideToFile(state.ride, $("class-name").value.trim())),
+      body: JSON.stringify(ride.file ? { file: ride.file, title } : rideToFile(ride, title)),
     });
     if (!res.ok) throw new Error(await res.text());
     const entry = await res.json();
+    ride.file = entry.file;
+    ride.savedAs = entry.title;
     await loadSavedRides();
+    if (state.ride !== ride) return;
+    keepLastRide(localStorage, ride);
     $("saved-ride").value = entry.file;
-    $("save-result").textContent = `Saved "${entry.title}". It's in Ride a saved class.`;
+    $("save-class").textContent = "Rename";
+    $("save-result").textContent = `Saved as "${entry.title}". It's in Ride a saved class.`;
   } catch (err) {
     showError("play-error", `Couldn't save the class: ${err.message ?? err}`);
+  } finally {
     $("save-class").disabled = false;
   }
 }
@@ -1023,4 +1044,5 @@ fillVoices();
 speechSynthesis.addEventListener("voiceschanged", fillVoices);
 loadVoiceManifest()
   .then(loadConfig)
+  .then(reopenLastRide)
   .then(initSpotify);

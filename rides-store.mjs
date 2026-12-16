@@ -16,9 +16,14 @@ export function slugify(title) {
   );
 }
 
-export function saveClass(file, { dir = RIDES_DIR, today = new Date().toISOString().slice(0, 10) } = {}) {
-  const title = typeof file?.title === "string" ? file.title.trim().slice(0, 80) : "";
+function classTitle(raw) {
+  const title = typeof raw === "string" ? raw.trim().slice(0, 80) : "";
   if (!title) throw new Error("Give the class a name.");
+  return title;
+}
+
+export function saveClass(file, { dir = RIDES_DIR, today = new Date().toISOString().slice(0, 10) } = {}) {
+  const title = classTitle(file?.title);
   const ride = rideFromFile({ ...file, title });
   if (!ride.tracks.every((t) => t.uri.startsWith("spotify:track:"))) throw new Error("Only Spotify rides can be saved as classes.");
   const base = `${today}-${slugify(title)}`;
@@ -29,6 +34,17 @@ export function saveClass(file, { dir = RIDES_DIR, today = new Date().toISOStrin
   const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : [];
   const entry = { file: name, title, minutes: Math.round(totalMs(ride.tracks) / 60000) };
   writeFileSync(indexFile, JSON.stringify([entry, ...index], null, 2) + "\n");
+  return entry;
+}
+
+export function renameClass({ file, title: raw }, { dir = RIDES_DIR } = {}) {
+  const title = classTitle(raw);
+  const index = readJson(join(dir, "index.json")) ?? [];
+  const entry = index.find((r) => r.file === file);
+  if (!entry) throw new Error("That isn't a saved class.");
+  writeAtomic(join(dir, file), JSON.stringify({ ...readJson(join(dir, file)), title }, null, 1) + "\n");
+  entry.title = title;
+  writeAtomic(join(dir, "index.json"), JSON.stringify(index, null, 2) + "\n");
   return entry;
 }
 

@@ -50,3 +50,11 @@ export async function recordCues(texts, { key, voiceId, model, dir = VOICE_DIR, 
   await Promise.all(Array.from({ length: Math.min(concurrency, total) }, worker));
   return { manifest, recorded: total };
 }
+
+let lastBatch = Promise.resolve();
+
+export function recordInTurn(texts, opts) {
+  const batch = lastBatch.then(() => recordCues(texts, opts));
+  lastBatch = batch.catch(() => {});
+  return batch;
+}

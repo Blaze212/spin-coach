@@ -372,6 +372,26 @@ export function rideToFile(ride, title = ride.title) {
   };
 }
 
+const LAST_RIDE_KEY = "last_ride";
+
+export function keepLastRide(storage, ride) {
+  try {
+    storage.setItem(LAST_RIDE_KEY, JSON.stringify(ride));
+  } catch {
+    /* storage unavailable or full */
+  }
+}
+
+export function lastRide(storage) {
+  try {
+    const ride = JSON.parse(storage.getItem(LAST_RIDE_KEY));
+    const usable = ride?.tracks?.length && ride.tracks.every((t) => t.uri && t.durationMs > 0 && t.cadence && t.gear && Array.isArray(t.cues));
+    return usable ? ride : null;
+  } catch {
+    return null;
+  }
+}
+
 function sprintStarts(intervals) {
   if (!intervals) return [];
   const { startSec, workSec, restSec, rounds } = intervals;
