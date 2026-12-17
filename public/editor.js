@@ -21,6 +21,7 @@ const state = {
   file: null,
   savedTitle: "",
   savedMark: "",
+  savedNote: "",
   borrowedBase: false,
   songs: [],
   shown: PAGE,
@@ -58,12 +59,13 @@ function usePlan(plan, { file = null, title = "", borrowedBase = false } = {}) {
   Object.assign(state, { plan, file, savedTitle: title, borrowedBase, open: new Set() });
   $("title").value = title;
   state.savedMark = mark();
+  state.savedNote = "";
   ["open-error", "step-error"].forEach((id) => showError(id, null));
-  setStatus("save-status", "");
   render();
 }
 
 async function busily(errorId, work) {
+  const from = document.activeElement;
   showError(errorId, null);
   state.busy = true;
   render();
@@ -74,6 +76,7 @@ async function busily(errorId, work) {
   } finally {
     state.busy = false;
     render();
+    (from?.disabled ? document.querySelector(".steps button:not(:disabled)") : from)?.focus();
   }
 }
 
@@ -116,12 +119,13 @@ function makeDraggable(li, grip, row, index) {
   li.ondragover = (e) => {
     if (state.dragging == null) return;
     e.preventDefault();
-    li.classList.add("over");
+    const from = state.plan.rows.findIndex((r) => r.id === state.dragging);
+    li.classList.add(from < index ? "below" : "above");
   };
-  li.ondragleave = () => li.classList.remove("over");
+  li.ondragleave = () => li.classList.remove("above", "below");
   li.ondrop = (e) => {
     e.preventDefault();
-    li.classList.remove("over");
+    li.classList.remove("above", "below");
     if (state.dragging != null) edit(moveSong(state.plan, state.dragging, index));
   };
 }
@@ -159,9 +163,17 @@ function planRow(row, index, stale) {
   return li;
 }
 
+function focusPlan(key, index) {
+  const same = document.querySelector(`[data-key="${key}"]`);
+  if (same && !same.disabled) return same.focus();
+  const li = same?.closest("li") ?? $("plan").children[Math.min(index, state.plan.rows.length - 1)];
+  (li?.querySelector("button:not(:disabled)") ?? $("search")).focus();
+}
+
 function renderPlan(stale) {
   const { rows, baseGear } = state.plan;
   const focused = document.activeElement?.dataset?.key;
+  const focusedIndex = focused ? [...$("plan").children].indexOf(document.activeElement.closest("li")) : -1;
   const tracks = rows.map((r) => previewTrack(r, baseGear, intensity()));
   $("summary").textContent = rows.length ? `${count(rows.length, "song")} · ${formatDuration(totalMs(tracks))}` : "";
   $("strip").replaceChildren(
@@ -170,7 +182,7 @@ function renderPlan(stale) {
   $("plan").replaceChildren(
     ...(rows.length ? rows.map((r, i) => planRow(r, i, stale)) : [el("li", { className: "empty", textContent: "Open a class, or search for a song and add it." })]),
   );
-  if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus();
+  if (focused) focusPlan(focused, focusedIndex);
 }
 
 function renderResults() {
@@ -199,6 +211,7 @@ function renderResults() {
 function addFromSearch(song) {
   edit(addSong(state.plan, song));
   $("search").focus();
+  $("search").select();
 }
 
 const missingLines = () => cueTexts([rideFromPlan(state.plan)]).filter((t) => !recordedFile(state.manifest, t));
@@ -235,7 +248,8 @@ function renderSteps(stale) {
   if (busy) return;
   setStatus("write-status", ...writeStatus(stale));
   setStatus("record-status", ...voiceStatus(isStale, missing));
-  if (isDirty()) setStatus("save-status", isStale ? "Generate instructions before you save." : empty ? "" : "Not saved yet.", true);
+  const unsaved = empty ? "" : isStale ? "Generate instructions before you save." : "Not saved yet.";
+  setStatus("save-status", isDirty() ? unsaved : state.savedNote, isDirty());
 }
 
 function render() {
@@ -251,8 +265,12 @@ function render() {
 }
 
 async function getJson(path) {
-  const res = await fetch(path, { cache: "no-store" });
-  return res.ok ? res.json() : null;
+  try {
+    const res = await fetch(path, { cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
 }
 
 async function listClasses() {
@@ -263,16 +281,13 @@ async function listClasses() {
 }
 
 async function openClass(file) {
-  showError("open-error", null);
-  try {
+  await busily("open-error", async () => {
     const saved = await getJson(`rides/${encodeURIComponent(file)}`);
     if (!saved) throw new Error(`Couldn't open ${file}.`);
     const ride = rideFromFile(saved, myBase());
     $("saved").value = file;
     usePlan(planFromRide(ride), { file, title: ride.title, borrowedBase: !Number.isInteger(saved.baseGear) });
-  } catch (err) {
-    showError("open-error", err);
-  }
+  });
 }
 
 async function loadLibrary() {
@@ -349,8 +364,8 @@ async function saveClass(over) {
     Object.assign(state, { file: entry.file, savedTitle: entry.title });
     $("title").value = entry.title;
     state.savedMark = mark();
+    state.savedNote = `Saved as "${entry.title}".`;
     if (lastRide(localStorage)?.file === entry.file) keepForRiding();
-    setStatus("save-status", `Saved as "${entry.title}".`);
     await listClasses();
   });
 }
@@ -367,7 +382,7 @@ function bind() {
     state.shown = PAGE;
     renderResults();
   };
-  $("search").onkeydown = (e) => e.key === "Enter" && $("results").querySelector("button")?.click();
+  $("search").onkeydown = (e) => e.key === "Enter" && !e.repeat && $("results").querySelector("li:first-child button")?.click();
   $("more").onclick = () => {
     state.shown += PAGE;
     renderResults();

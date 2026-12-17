@@ -87,7 +87,7 @@ Every ride you build from Spotify is saved to `public/rides/` as soon as it's bu
 The **Edit** page changes a saved class, or builds one from nothing, out of your own songs. Open it from the nav, or pick a class on the Ride page and click **Edit**.
 
 1. **Get your songs in once.** Click **Import library file** and pick the `spin-coach-library.json` that **Export my library** downloads, or click **Refresh from Spotify** if you're connected. **Export my library** now fills it in too. The songs are kept in `public/spin-coach-library.json`, which is gitignored.
-2. **Change the songs.** Search by title, artist or album; Enter adds the first match. A new song goes in before the cool down. Drag a song or use the arrows to move it, and pick its type from the list. A song can only be in a class once.
+2. **Change the songs.** Search by title, artist or album; Enter adds the top match. A new song goes in before the cool down. Drag a song or use the arrows to move it, and pick its type from the list. A song can only be in a class once.
 3. **Generate instructions** writes lines only for what changed: new songs, songs with a new type, and the "next up" line of any song whose next song is different. Everything else keeps its own words. Tick **Rewrite every song** to replace them all. With **Write with AI** ticked it uses the model and key from the Ride page; otherwise it uses the templates. It never records anything.
 4. **Record voice** records only the lines that have no recording yet. Loading a class on the Ride page still records any that are missing, as before.
 5. **Save as a copy**, or **Save over the original**. You can't save while the instructions are out of date, so a saved class never calls the wrong next song.
