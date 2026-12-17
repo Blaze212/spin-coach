@@ -4,6 +4,8 @@ import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
 import { cueTexts, recordInBatches, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
+import { postJson } from "./api.js";
+import { prefs } from "./prefs.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
@@ -46,23 +48,6 @@ const state = {
   finished: false,
   openrouterFromEnv: false,
   voiceFromEnv: false,
-};
-
-const prefs = {
-  get(k, d = "") {
-    try {
-      return localStorage.getItem(k) ?? d;
-    } catch {
-      return d;
-    }
-  },
-  set(k, v) {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      /* storage unavailable */
-    }
-  },
 };
 
 function source() {
@@ -135,6 +120,7 @@ function bindSetup() {
 
   $("generate").addEventListener("click", buildRide);
   $("load-ride").addEventListener("click", loadSavedRide);
+  $("edit-ride").addEventListener("click", () => (location.href = `editor.html?file=${encodeURIComponent($("saved-ride").value)}`));
   $("export-library").addEventListener("click", exportLibrary);
   $("save-playlist").addEventListener("click", savePlaylist);
   $("save-class").addEventListener("click", () => storeRide(state.ride, $("class-name").value.trim()));
@@ -341,13 +327,7 @@ function useRide(ride, status = null) {
 }
 
 async function postVoiceLines(texts) {
-  const res = await fetch("/api/voice", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ texts }),
-  });
-  if (!res.ok) throw new Error(await res.text());
-  state.voiceManifest = (await res.json()).manifest;
+  state.voiceManifest = (await postJson("/api/voice", { texts })).manifest;
 }
 
 const missingLines = (ride) => [...new Set([TEST_LINE, ...cueTexts([ride])])].filter((t) => !recordedFile(state.voiceManifest, t));
@@ -381,13 +361,7 @@ async function storeRide(ride, title) {
   showError("play-error", null);
   $("save-class").disabled = true;
   try {
-    const res = await fetch(ride.file ? "/api/rides/rename" : "/api/rides", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(ride.file ? { file: ride.file, title } : rideToFile(ride, title)),
-    });
-    if (!res.ok) throw new Error(await res.text());
-    const entry = await res.json();
+    const entry = ride.file ? await postJson("/api/rides/rename", { file: ride.file, title }) : await postJson("/api/rides", rideToFile(ride, title));
     ride.file = entry.file;
     ride.savedAs = entry.title;
     await loadSavedRides();
@@ -413,6 +387,7 @@ async function loadSavedRides() {
     rides.forEach((r) => select.add(new Option(`${r.title} · ${r.minutes} min`, r.file)));
     select.disabled = !rides.length;
     $("load-ride").disabled = !rides.length;
+    $("edit-ride").disabled = !rides.length;
   } catch (err) {
     showError("gen-error", err);
   }
@@ -426,7 +401,7 @@ async function loadSavedRide() {
     stopRide();
     const res = await fetch(`rides/${encodeURIComponent(file)}`, { cache: "no-store" });
     if (!res.ok) throw new Error(`Couldn't load ${file} (${res.status})`);
-    useRide(rideFromFile(await res.json(), clampGear(Number($("base-gear").value) || DEFAULT_BASE)));
+    useRide({ ...rideFromFile(await res.json(), clampGear(Number($("base-gear").value) || DEFAULT_BASE)), file });
   } catch (err) {
     showError("gen-error", err);
   }
@@ -449,7 +424,8 @@ async function exportLibrary() {
     });
     link.click();
     URL.revokeObjectURL(link.href);
-    $("library-status").textContent = `Saved spin-coach-library.json: ${data.tracks.length} songs from Liked Songs and ${data.playlists.length} playlists.`;
+    await postJson("/api/library", data);
+    $("library-status").textContent = `Saved spin-coach-library.json: ${data.tracks.length} songs from Liked Songs and ${data.playlists.length} playlists. The class editor can search them now.`;
   } catch (err) {
     showError("gen-error", err);
     $("library-status").textContent = "";

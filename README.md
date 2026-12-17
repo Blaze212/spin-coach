@@ -82,6 +82,18 @@ A template climb switches between the saddle and standing: seated at flat road +
 
 Every ride you build from Spotify is saved to `public/rides/` as soon as it's built, with its songs, targets and cues, and shows at the top of **Ride a saved class**. Its name starts as the ride's title plus the date and time; change it and click **Rename**. It keeps the flat road gear it was built with, because the coach's lines name exact gears; build a new ride after changing yours. If the save fails, the button says **Save class** so you can try again. Demo beat rides aren't saved. The page also opens the last ride you had open after a refresh. Recorded lines are kept in `public/voice/`, so loading a saved ride doesn't record them again.
 
+## Edit
+
+The **Edit** page changes a saved class, or builds one from nothing, out of your own songs. Open it from the nav, or pick a class on the Ride page and click **Edit**.
+
+1. **Get your songs in once.** Click **Import library file** and pick the `spin-coach-library.json` that **Export my library** downloads, or click **Refresh from Spotify** if you're connected. **Export my library** now fills it in too. The songs are kept in `public/spin-coach-library.json`, which is gitignored.
+2. **Change the songs.** Search by title, artist or album; Enter adds the first match. A new song goes in before the cool down. Drag a song or use the arrows to move it, and pick its type from the list. A song can only be in a class once.
+3. **Generate instructions** writes lines only for what changed: new songs, songs with a new type, and the "next up" line of any song whose next song is different. Everything else keeps its own words. Tick **Rewrite every song** to replace them all. With **Write with AI** ticked it uses the model and key from the Ride page; otherwise it uses the templates. It never records anything.
+4. **Record voice** records only the lines that have no recording yet. Loading a class on the Ride page still records any that are missing, as before.
+5. **Save as a copy**, or **Save over the original**. You can't save while the instructions are out of date, so a saved class never calls the wrong next song.
+
+A class keeps the flat road gear it was built with. Older classes don't say which one that was, so the editor uses yours, tells you, and writes it into the file when you save.
+
 ## Cues
 
 `public/coach-voice.md` is the coach's voice guide: how a spin instructor opens a song, calls a gear change, warns you what's next and pulls you back when you fall off the target. The AI gets the whole file with every build, so edit it there. The template cues in `public/ride.js` and the bike nudges in `public/nudges.js` are written to match it by hand, and `test/coach-voice.test.js` checks the basics.
@@ -94,7 +106,10 @@ Every ride you build from Spotify is saved to `public/rides/` as soon as it's bu
 - `public/callouts.js`: the spoken lines that come from the plan (heads-ups, sprint calls, stand/sit checks).
 - `public/phases.js`: the song types and their opening lines.
 - `public/ride.js`: the ride plan, templates, prompt, validation and cue timing. Pure functions, covered by `test/`.
-- `public/ai.js`: the OpenRouter call.
+- `public/ai.js`: the OpenRouter calls, for a whole ride or just the songs that changed.
+- `public/edit.js`: the class editor's plan: what each edit does, what it makes out of date, and writing lines for only that. Pure functions.
+- `public/songs.js`: searching your exported songs.
+- `public/editor.html` and `public/editor.js`: the Edit page.
 - `public/spotify.js`: PKCE login, playlist reading and the Web Playback SDK player.
 - `public/coach.js`: speech, plus the demo and Spotify transports (start, pause, next, state, volume).
 - `public/app.js`: UI wiring and the 250 ms loop that fires cues.
@@ -104,5 +119,6 @@ Every ride you build from Spotify is saved to `public/rides/` as soon as it's bu
 - `public/heartrate.js`: the Bluetooth heart rate monitor (parsing, reconnecting, simulated HR), and which heart rate to show and save.
 - `public/history.js`: saving finished rides to localStorage, and merging them with the ride files for Review.
 - `public/signal.js` and `signal-store.mjs`: the raw Bluetooth log.
-- `rides-store.mjs`: writing saved classes to `public/rides/` and finished rides to `public/history/`.
+- `library-store.mjs`: writing your exported songs to `public/spin-coach-library.json`.
+- `rides-store.mjs`: writing and replacing saved classes to `public/rides/` and finished rides to `public/history/`.
 - `public/review.html` and `public/review.js`: the Review page.
