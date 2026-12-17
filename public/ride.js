@@ -55,28 +55,31 @@ export function targetsFor(phase, intensity = 2, base = DEFAULT_BASE) {
 
 export function fallbackRide(tracks, { style = "mixed", intensity = 2, baseGear = DEFAULT_BASE } = {}) {
   const phases = planPhases(tracks.length, style);
-  const rideTracks = tracks.map((track, i) => {
-    const phase = phases[i];
-    const targets = targetsFor(phase, intensity, baseGear);
-    const durationSec = Math.floor(track.durationMs / 1000);
-    const intervals = phase === "sprint" ? sprintIntervals(durationSec, intensity) : null;
-    const planned = {
-      ...track,
-      phase,
-      label: PHASES[phase].label,
-      ...targets,
-      intervals,
-      standing: phase === "climb" ? climbStanding(durationSec) : null,
-    };
-    return { ...planned, cues: templateCues(planned, baseGear) };
-  });
+  const rideTracks = tracks.map((track, i) => templateTrack(track, phases[i], intensity, baseGear));
   return {
     title: `${capitalize(style)} ride`,
-    summary: `${tracks.length} songs, ${formatDuration(totalMs(tracks))}, flat road gear ${baseGear}, built from templates.`,
+    summary: `${planSummary(tracks, baseGear)}, built from templates.`,
     source: "template",
     baseGear,
     tracks: withHeadsUps(rideTracks, baseGear),
   };
+}
+
+export function planSummary(tracks, baseGear) {
+  return `${tracks.length} song${tracks.length === 1 ? "" : "s"}, ${formatDuration(totalMs(tracks))}, flat road gear ${baseGear}`;
+}
+
+export function templateTrack(track, phase, intensity, baseGear) {
+  const durationSec = Math.floor(track.durationMs / 1000);
+  const planned = {
+    ...track,
+    phase,
+    label: PHASES[phase].label,
+    ...targetsFor(phase, intensity, baseGear),
+    intervals: phase === "sprint" ? sprintIntervals(durationSec, intensity) : null,
+    standing: phase === "climb" ? climbStanding(durationSec) : null,
+  };
+  return { ...planned, cues: templateCues(planned, baseGear) };
 }
 
 export function sprintIntervals(durationSec, intensity = 2) {
@@ -229,27 +232,30 @@ export const RIDE_SCHEMA = {
   },
 };
 
-export function buildPrompt(tracks, { style = "mixed", intensity = 2, notes = "", baseGear = DEFAULT_BASE, voice = "" } = {}) {
+export function buildPrompt(tracks, { style = "mixed", intensity = 2, notes = "", baseGear = DEFAULT_BASE, voice = "", plan = null } = {}) {
   const level = ["", "easy", "moderate", "hard"][intensity] ?? "moderate";
   const list = tracks
-    .map((t, i) => `${i}. "${t.name}" by ${t.artist} (${Math.round(t.durationMs / 1000)}s)`)
+    .map((t, i) => `${i}. "${t.name}" by ${t.artist} (${Math.round(t.durationMs / 1000)}s)${plan ? `, ${plan.phases[i]}` : ""}`)
     .join("\n");
   const system = [
     "You are a spin instructor writing what you'll say in a timed class on a Keiser M3i bike with gears 1 to 24. The coach voice guide at the end decides how every cue sounds; the rules before it decide when cues land and what the app can read.",
     `The rider's flat road gear is ${baseGear}. Every gear is given as an offset from flat road: recovery is -3 to -1, flat road is 0, sprints are +2 to +4, hills are +5 to +8, and steep climbs start around +6 and bump one gear every 5 to 10 seconds, sometimes dropping 3 and climbing back. Never go above gear 24.`,
-    "Each song in the playlist becomes one segment. Assign each a phase, a cadence range in RPM, and a gear offset range.",
+    plan
+      ? "Each song in the playlist is one segment. The rider already chose each song's type, shown after its length. Use exactly that phase, and give the song a cadence range in RPM and a gear offset range. Use the whole list to judge where a song sits in the class, but return only the songs you're asked to write."
+      : "Each song in the playlist becomes one segment. Assign each a phase, a cadence range in RPM, and a gear offset range.",
     "A sprint song is short efforts of 15 to 60 seconds at high cadence (100+ RPM) in a low to moderate gear (flat road +2 to +4), with 40 to 60 seconds of easy spinning between them. Give every sprint song an intervals block: startSec (when the first sprint starts), workSec, restSec and rounds, and make the last sprint end at least 30 seconds before the song does. Its cadence and gear ranges are the sprint targets; the app switches to recovery targets between sprints. A Tabata is a sprint song with 20 on, 10 off, 8 rounds.",
     "A tempo song holds a high cadence, 95 to 105 RPM, at flat road +1 to +3, steady for the whole song. Use tempo, not sprint, for a long high-cadence effort. Set intervals to null on every song that isn't a sprint.",
     "On a sprint song, write no cues at all: the app opens the song and calls every sprint and recovery with its gear change.",
     "A climb song mixes seated and standing sections. Its cadence range is the seated cadence at the starting gear; the app lowers the target about 2 RPM for every gear the rider bumps and 5 RPM while standing, never below 50 RPM, so the cadence comes down as the gear goes up. Give every climb its standing sections: a list of startSec and endSec, each at least 12 seconds, at least 12 seconds apart, none starting in the first 14 seconds, and none ending in the last 30 seconds unless it runs to the end of the song; the rest of the song is seated. Cue each standing section as it starts, for example 'Bump one and stand. Hips over the pedals.', and cue the return to the saddle, for example 'Sit, keep the gear on.' Set standing to an empty list on every song that isn't a climb.",
     "The app moves the rider's target gear by reading your words, so every gear change must use one of these: 'flat road plus six', 'flat road minus three', 'gear 16', 'bump one', 'add two' or 'drop three'. Every gear you say must be inside that song's gear range. Use 'bump' and 'add' only for gears.",
-    "The first song is a warm up and the last is a cool down.",
+    ...(plan ? [] : ["The first song is a warm up and the last is a cool down."]),
     "Write 2 to 5 spoken cues per song, up to 7 on a climb, and none on a sprint song. atSec is seconds from the start of that song.",
     "The first cue lands within the first 5 seconds. In the coach's own words it says what kind of song this is, where the gear goes and how fast the legs should turn.",
     "Leave at least 12 seconds between cues, and write none in the last 30 seconds of a song. Don't write a heads-up about the next song or a goodbye: the app adds both from the plan. Never use the word 'next', and only say stand or sit at a standing section's start or end.",
     "Cues are spoken aloud over music, so keep each under 20 words, no emoji, no stage directions.",
   ].join(" ") + (voice ? `\n\n${voice.trim()}` : "");
-  const user = `Style: ${style}. Intensity: ${level}.${notes ? ` Rider notes: ${notes}.` : ""}\nPlaylist:\n${list}`;
+  const ask = `${plan ? "" : `Style: ${style}. `}Intensity: ${level}.${notes ? ` Rider notes: ${notes}.` : ""}${plan ? ` Write only these songs: ${plan.write.join(", ")}.` : ""}`;
+  const user = `${ask}\nPlaylist:\n${list}`;
   return [
     { role: "system", content: system },
     { role: "user", content: user },

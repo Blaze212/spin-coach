@@ -4,7 +4,8 @@ import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
 import { recordInTurn, voiceEnv } from "./voice-render.mjs";
-import { renameClass, saveClass, saveRideRecord } from "./rides-store.mjs";
+import { saveLibrary } from "./library-store.mjs";
+import { renameClass, saveClass, saveRideRecord, updateClass } from "./rides-store.mjs";
 import { isLocalHost, readBody } from "./request.mjs";
 import { appendSignal } from "./signal-store.mjs";
 
@@ -23,6 +24,8 @@ const TYPES = {
 const API = {
   "/api/rides": (body, res) => answerWith(saveClass, body, res),
   "/api/rides/rename": (body, res) => answerWith(renameClass, body, res),
+  "/api/rides/update": (body, res) => answerWith(updateClass, body, res),
+  "/api/library": (body, res) => answerWith(saveLibrary, body, res),
   "/api/history": (body, res) => answerWith(saveRideRecord, body, res),
   "/api/signal": (body, res) => answerWith(appendSignal, body, res),
   "/api/voice": recordVoice,

@@ -1,6 +1,6 @@
 # Class editor
 
-**Status:** Ready for review
+**Status:** Ready for implementation
 **Owner:** Barton
 **Linear:** BH-273
 **Last updated:** 2026-12-16
@@ -38,13 +38,15 @@ Plain ES modules, no new dependencies, no new env vars, same as the rest of the 
 A plan is `{ title, summary, baseGear, rows, changed }`. A row is `{ id, track, phase, nextId }`:
 
 - `track`: the song as last written, with its targets and cues. A song just added has no `cues`.
-- `phase`: the type the rider wants now.
+- `phase`: the type the rider wants now. The picker offers the seven song types in `phases.js` (warm up, endurance, climb, tempo, sprints, recovery, cool down). Nothing forces the first song to be a warm up or the last a cool down.
 - `nextId`: the id of the row that followed when this row's lines were last written, or `null` if it was last.
 
 What is out of date is worked out from the rows, never stored separately:
 
 - A row **needs lines** when it has no cues or `phase !== track.phase`. Changing the type back restores the original lines.
 - A row **needs its ending rewritten** when its `nextId` is not the row after it now, or the row after it needs lines.
+
+A new song goes in before a closing cool down, otherwise last. It starts as endurance, or a warm up if the class is empty.
 
 Functions: `planFromRide`, `emptyPlan`, `addSong`, `removeSong`, `moveSong`, `setPhase`, `outOfDate`, `previewTrack`, `writeLines`, `rideFromPlan`. Each returns a new plan and never changes its input.
 
@@ -53,13 +55,13 @@ Functions: `planFromRide`, `emptyPlan`, `addSong`, `removeSong`, `moveSong`, `se
 `writeLines(plan, { intensity, all, written })` returns a plan with nothing out of date.
 
 1. Rows that need lines (or every row, with `all`) get a new track. It comes from `written` (AI songs by row index) when there is a usable one, otherwise from the template for that type. `fallbackRide`'s per-song code moves into `templateTrack` so both use it.
-2. Rows that need a new ending, and rows just rewritten, get their heads-up or goodbye from the existing `withHeadsUps` in `callouts.js`. Before that, a kept song loses the lines in its last 60 seconds that say "next" or "coming". A song that used to be last loses every line in its last 60 seconds, because that was its goodbye.
+2. Rows that need a new ending, and rows just rewritten, get their heads-up or goodbye from the existing `withHeadsUps` in `callouts.js`. It rewrites every song it's given, so it runs on the whole class and only those rows are copied back. Before that, a kept song loses the lines in its last 60 seconds that say "next" or "coming". A song that used to be last loses every line in its last 60 seconds, because that was its goodbye.
 3. Every other row's track is left exactly as it was.
 4. The summary is rewritten, because the old one describes the old songs.
 
 ### AI lines (`public/ai.js`, `public/ride.js`)
 
-`writeSongs(tracks, indexes, opts, { apiKey, model })` sends the whole plan for context and asks for only the songs at `indexes`. `buildPrompt` takes an optional `plan: { phases, write }`: each song's line ends with its chosen type, the "assign a phase" and "first is a warm up" rules are replaced by "the rider chose the types, use them", and the model is told which song numbers to return. The result goes through `normalizeRide`, so AI lines get the same checks as a built ride. A song that comes back missing or with the wrong type uses the template instead. The request and error handling shared with `generateRide` moves into one function.
+`writeSongs(tracks, indexes, opts, { apiKey, model })` sends the whole plan for context and asks for only the songs at `indexes`. `buildPrompt` takes an optional `plan: { phases, write }`: each song's line ends with its chosen type, the "assign a phase" and "first is a warm up" rules are replaced by "the rider chose the types, use them", and the model is told which song numbers to return. Songs that weren't asked for or came back with the wrong type are dropped first, because `normalizeRide` turns a missing song into an endurance song. What's left goes through `normalizeRide`, so AI lines get the same checks as a built ride, and only those songs are used. The AI's title and summary are ignored. A song with no usable AI version uses the template. The request and error handling shared with `generateRide` moves into one function.
 
 The AI checkbox, key and model are the Ride page's own settings, read from the same localStorage keys.
 
@@ -74,7 +76,8 @@ The AI checkbox, key and model are the Ride page's own settings, read from the s
 - A new class or a copy uses the existing `POST /api/rides`.
 - `POST /api/rides/update` with `{ file, ride }` replaces a class. Like rename, it only touches files named in `rides/index.json`, checks the ride with the same rules as a new save, and writes atomically. It returns `{ file, title, minutes }`.
 - Saving is off while instructions are out of date, so a class with wrong callouts can't be saved. Templates are instant and free, so this never blocks for long. Leaving with unsaved changes asks first.
-- If the Ride page's remembered ride is the class just replaced, the remembered copy is updated too. Otherwise the Ride page would reopen the old plan. For that, the Ride page now remembers which file a loaded class came from.
+- If the Ride page's remembered ride is the class just replaced, the remembered copy is updated too. Otherwise the Ride page would reopen the old plan. For that, the Ride page now remembers which file a loaded class came from. Rides remembered before this have no file name and are left alone.
+- Older class files don't say which flat road gear they were built with. The editor uses the rider's current one, the same as the Ride page does, says so on the page, and writes it into the file on save.
 
 ### Voice
 
@@ -116,6 +119,7 @@ No ADR: the app has none, and the decisions are recorded here.
 | The plan is edited while the AI is writing | M | M | Editing is off until the call finishes |
 | Overwriting a good class by mistake | M | H | Copy is the default; overwriting needs its own button |
 | Library file missing or huge | M | L | The page says how to get one; the 5 MB body limit already applies and a 1,300-song export is about 0.3 MB |
+| A hand-written line early in a song mentions songs that are gone ("a staircase, a Tabata and a summit") | L | L | The app can't tell. The lines are listed under each song, and **Rewrite every song** replaces them |
 | Review compares an overwritten class with rides of its old version | L | L | Review matches by title. Copies get a new title, so only overwriting does this |
 
 ## Acceptance criteria
