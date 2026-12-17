@@ -27,8 +27,8 @@ export function gearAt(track, sec, base) {
   return now.period && now.gear !== track.gear ? now.gear[1] : now.steps[stepAt(now.steps, sec)].gear;
 }
 
-const STAND = /\b(stand|standing|out of the saddle|on your feet)\b/i;
-const SIT = /\b(sit|sitting|seated|in the saddle)\b/i;
+const STAND = /\b(stand|standing|out of the (saddle|seat)|on your feet)\b/i;
+const SIT = /\b(sit(?! (in the legs|with))|sitting|seated|in the saddle)\b/i;
 
 export function saysWrongPosition(text, position) {
   return (position === "standing" ? SIT : STAND).test(text);
@@ -64,7 +64,7 @@ function positionEdges(track) {
   const end = durationOf(track);
   return (track.standing ?? []).flatMap((s) => [
     { atSec: s.startSec, position: "standing", text: "Stand up, hips over the pedals." },
-    ...(s.endSec < end ? [{ atSec: s.endSec, position: "seated", text: "Sit back down. Keep the gear on." }] : []),
+    ...(s.endSec < end ? [{ atSec: s.endSec, position: "seated", text: "Sit back down. Keep the gear on.", moving: "Sit back down." }] : []),
   ]);
 }
 
@@ -74,60 +74,111 @@ function positionAt(track, sec) {
 
 const rightWord = (text, position) => (position === "standing" ? STAND : SIT).test(text) && !saysWrongPosition(text, position);
 
-function matchPositions(track, base) {
+function sprintStarts(intervals) {
+  if (!intervals) return [];
+  const { startSec, workSec, restSec, rounds } = intervals;
+  return Array.from({ length: rounds }, (_, k) => startSec + k * (workSec + restSec));
+}
+
+function standingEdges(standing) {
+  return (standing ?? []).flatMap((s) => [s.startSec, s.endSec]);
+}
+
+export function spaceCues(cues, durationSec, intervals = null, standing = null) {
+  const last = Math.max(0, durationSec - 3);
+  const starts = [...sprintStarts(intervals), ...standingEdges(standing)];
+  const isGo = (cue) => starts.some((s) => Math.abs(cue.atSec - s) <= 1);
+  const sorted = cues
+    .map((c) => ({ ...c, atSec: clamp(c.atSec, 0, last) }))
+    .sort((a, b) => a.atSec - b.atSec);
+  const kept = [];
+  for (const cue of sorted) {
+    const prev = kept[kept.length - 1];
+    if (prev && cue.atSec - prev.atSec < MIN_CUE_GAP_SEC) {
+      if (isGo(cue) && !isGo(prev)) kept[kept.length - 1] = cue;
+      continue;
+    }
+    kept.push(cue);
+  }
+  return kept;
+}
+
+function resolveCues(track, base, calls) {
   const edges = positionEdges(track);
   const nearEdge = (cue) => edges.find((e) => Math.abs(e.atSec - cue.atSec) <= NEAR_EDGE_SEC);
+  const changesGear = (cue) => gearFromCue(cue.text, track.gear[0], base) != null;
+  const atEdges = edges.map((edge) => {
+    const said = track.cues.filter((c) => nearEdge(c) === edge);
+    const good = said.find((c) => rightWord(c.text, edge.position));
+    return { atSec: edge.atSec, edge, good: Boolean(good), text: (good ?? said.find(changesGear))?.text ?? "" };
+  });
+  const between = track.cues
+    .filter((c) => !nearEdge(c))
+    .map((c) => ({ ...c, good: !saysWrongPosition(c.text, positionAt(track, c.atSec)) }))
+    .filter((c) => c.good || changesGear(c));
+  const limit = goodbyeAt(track).atSec - MIN_CUE_GAP_SEC;
+  return spaceCues([...atEdges, ...between, ...calls], durationOf(track), track.intervals, track.standing).filter((c) => limit < OPENER_SEC || c.atSec <= limit);
+}
+
+function speakGears(track, base, resolved) {
   const [lo, hi] = track.gear;
-  let current = gearSteps({ ...track, cues: track.cues.slice(0, 1) }, base)[0].gear;
-  const moveOf = (cue) => {
-    const called = cue && cue.atSec > LATE_OPENER_SEC ? gearFromCue(cue.text, current, base) : null;
-    if (called == null) return "";
-    const gear = Math.min(hi, Math.max(lo, called));
+  const fit = (g) => Math.min(hi, Math.max(lo, g));
+  let current = lo;
+  return resolved.flatMap((cue) => {
+    if (cue.call) return [{ atSec: cue.atSec, text: cue.text }];
+    const called = gearFromCue(cue.text, current, base);
+    const gear = called == null ? current : fit(called);
+    const inRange = called == null || called === gear;
     const move = gear === current ? "" : gearMove(current, gear);
     current = gear;
-    return move;
-  };
-  const moments = [...edges.map((edge) => ({ atSec: edge.atSec, edge, cues: track.cues.filter((c) => nearEdge(c) === edge) })), ...track.cues.filter((c) => !nearEdge(c)).map((cue) => ({ atSec: cue.atSec, cues: [cue] }))];
-  const cues = moments
-    .sort((a, b) => a.atSec - b.atSec)
-    .flatMap(({ atSec, edge, cues: said }) => {
-      const good = edge ? said.find((c) => rightWord(c.text, edge.position)) : said.find((c) => !saysWrongPosition(c.text, positionAt(track, atSec)));
-      const cue = good ?? said.find((c) => gearFromCue(c.text, current, base) != null);
-      const move = moveOf(cue);
-      const text = good ? good.text : `${move} ${edge?.text ?? ""}`.trim();
-      return text ? [{ atSec, text }] : [];
-    });
-  return { ...track, cues };
+    if (cue.good && inRange) return [{ atSec: cue.atSec, text: cue.text }];
+    if (cue.atSec === OPENER_SEC) return [{ atSec: cue.atSec, text: openingCue({ ...track, gearOffset: [gear - base, gear - base] }, base) }];
+    const text = `${move} ${(move && cue.edge?.moving) || cue.edge?.text || ""}`.trim();
+    return text ? [{ atSec: cue.atSec, text }] : [];
+  });
 }
 
 export function matchPlan(track, base) {
-  const late = track.intervals ? setEnd(track.intervals) : 0;
-  const own = track.cues.filter((c) => !/\bnext\b/i.test(c.text) && !(track.intervals && c.atSec <= late));
+  const setOver = track.intervals ? setEnd(track.intervals) : 0;
+  const own = track.cues.filter((c) => !/\bnext\b/i.test(c.text) && !(track.intervals && c.atSec <= setOver));
   const opener = own.find((c) => c.atSec <= LATE_OPENER_SEC && !saysWrongPosition(c.text, positionAt(track, 0)));
-  const rest = own.filter((c) => c.atSec > LATE_OPENER_SEC);
-  const opened = { ...track, cues: [opener ?? { atSec: OPENER_SEC, text: openingCue(track, base) }, ...rest] };
-  if (!track.intervals) return matchPositions(opened, base);
-  return matchPositions({ ...opened, cues: [...opened.cues, ...sprintCalls(opened, base)] }, base);
+  const first = { atSec: OPENER_SEC, text: opener?.text ?? openingCue(track, base) };
+  const opened = { ...track, cues: [first, ...own.filter((c) => c.atSec > LATE_OPENER_SEC)] };
+  const calls = track.intervals ? sprintCalls(opened, base).map((c) => ({ ...c, call: true })) : [];
+  return { ...track, cues: speakGears(track, base, resolveCues(opened, base, calls)) };
 }
 
-function headsUp(track, next, base) {
+function goodbyeAt(track) {
   const end = durationOf(track);
   const done = track.intervals ? setEnd(track.intervals) : 0;
   const late = done > end - HEADS_UP_SEC - MIN_CUE_GAP_SEC;
-  const atSec = late ? done : end - HEADS_UP_SEC;
+  return { atSec: late ? done : end - HEADS_UP_SEC, late };
+}
+
+function headsUp(track, next, base) {
+  const { atSec, late } = goodbyeAt(track);
   const { next: what, ready } = PHASES[next.phase];
-  const move = gearMove(gearAt(track, end, base), gearAt(next, 0, base));
-  const text = `${late ? "Done." : "Fifteen seconds."} Next up, ${what}. ${move} ${next.intervals ? "Stay easy until I say go." : ready}`;
-  return { atSec, text };
+  const move = gearMove(gearAt(track, atSec - 1, base), gearAt(next, 0, base));
+  return { atSec, text: `${late ? "Done." : "Fifteen seconds."} Next up, ${what}. ${move} ${next.intervals ? "Stay easy until I say go." : ready}` };
 }
 
 const CLOSING = "That's your ride. Great work today. Stretch before you go.";
 
+function goodbye(track, base) {
+  const { atSec, late } = goodbyeAt(track);
+  return { atSec, text: late ? `Done. ${gearMove(gearAt(track, atSec - 1, base), gearAt(track, atSec, base))} ${CLOSING}` : CLOSING };
+}
+
 export function withHeadsUps(tracks, base) {
   return tracks.map((track, i) => {
-    const next = tracks[i + 1];
-    const cue = next ? headsUp(track, next, base) : { atSec: durationOf(track) - 20, text: CLOSING };
-    if (cue.atSec < OPENER_SEC + MIN_CUE_GAP_SEC) return track;
-    return { ...track, cues: [...track.cues.filter((c) => c.atSec <= cue.atSec - MIN_CUE_GAP_SEC), cue] };
+    const { atSec } = goodbyeAt(track);
+    if (atSec < OPENER_SEC + MIN_CUE_GAP_SEC) return track;
+    const kept = { ...track, cues: track.cues.filter((c) => c.atSec <= atSec - MIN_CUE_GAP_SEC) };
+    const cue = tracks[i + 1] ? headsUp(kept, tracks[i + 1], base) : goodbye(kept, base);
+    return { ...kept, cues: [...kept.cues, cue] };
   });
+}
+
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
 }

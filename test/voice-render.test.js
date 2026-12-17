@@ -62,3 +62,22 @@ test("a failed batch doesn't block the next one", async () => {
   await assert.rejects(bad, /ElevenLabs 500/);
   assert.equal((await good).recorded, 1);
 });
+
+test("after an error, nothing is still recording and finished lines are kept", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "voice-"));
+  let calls = 0;
+  let open = 0;
+  const fetchImpl = async () => {
+    const n = ++calls;
+    open += 1;
+    await new Promise((r) => setTimeout(r, n === 1 ? 1 : 10));
+    open -= 1;
+    return n === 1 ? new Response("no", { status: 500 }) : new Response("mp3");
+  };
+  const texts = ["One.", "Two.", "Three.", "Four.", "Five.", "Six."];
+  await assert.rejects(recordCues(texts, { key: "k", voiceId: "v", model: "m", dir, fetchImpl }), /ElevenLabs 500/);
+  assert.equal(open, 0);
+  assert.equal(calls, 3);
+  const saved = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+  assert.equal(missingTexts(saved, texts).length, 4);
+});

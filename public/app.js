@@ -34,6 +34,7 @@ const state = {
   hrSlot: heartRateSlot(),
   hr: null,
   signal: null,
+  building: false,
   nudge: emptyNudgeState(),
   ivPrev: null,
   beepCtx: null,
@@ -277,6 +278,7 @@ async function buildRide() {
   $("generate").textContent = "Building…";
   try {
     stopRide();
+    state.building = true;
     buildStatus(source() === "demo" ? "Building your ride…" : "Reading your Spotify playlist…");
     const tracks = trimToLength(await loadTracks(), Number($("length").value));
     const opts = {
@@ -288,13 +290,14 @@ async function buildRide() {
     const key = $("or-key").value.trim();
     if ($("use-ai").checked && !key && !state.openrouterFromEnv) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
     const ride = await planRide(tracks, opts, key);
-    buildStatus("Your ride is ready.", { done: true });
-    useRide(ride);
+    state.building = false;
+    useRide(ride, "Your ride is ready.");
     if (isSavable(ride)) await storeRide(ride, $("class-name").value);
   } catch (err) {
     buildStatus(null);
     showError("gen-error", err);
   } finally {
+    state.building = false;
     $("generate").disabled = false;
     $("generate").textContent = "Build ride";
   }
@@ -316,8 +319,9 @@ function defaultClassName(ride) {
   return `${ride.title}, ${built}`;
 }
 
-function useRide(ride) {
+function useRide(ride, status = null) {
   state.ride = ride;
+  if (!state.building) buildStatus(status, { done: true });
   keepLastRide(localStorage, ride);
   state.steps = ride.tracks.map((t) => gearSteps(t, ride.baseGear));
   state.fired = new Set();
@@ -346,20 +350,27 @@ async function postVoiceLines(texts) {
   state.voiceManifest = (await res.json()).manifest;
 }
 
+const missingLines = (ride) => [...new Set([TEST_LINE, ...cueTexts([ride])])].filter((t) => !recordedFile(state.voiceManifest, t));
+
 async function recordRideVoice(ride) {
   if (!state.voiceFromEnv) return;
-  const missing = [...new Set([TEST_LINE, ...cueTexts([ride])])].filter((t) => !recordedFile(state.voiceManifest, t));
-  if (!missing.length) return;
-  const showing = () => state.ride === ride;
+  const showing = () => state.ride === ride && !state.building;
   const onProgress = (done, total) => {
     if (!showing()) return;
     const pct = Math.round((done / total) * 100);
     buildStatus(`Your ride is ready. Recording the coach's voice: ${done} of ${total} lines (${pct}%). Start now and the browser voice reads any that aren't done.`, { pct });
   };
+  let recorded = 0;
   try {
-    await recordInBatches(missing, { post: postVoiceLines, onProgress });
+    for (let pass = 0; pass < 2; pass++) {
+      const missing = missingLines(ride);
+      if (!missing.length) break;
+      await recordInBatches(missing, { post: postVoiceLines, onProgress });
+      recorded += missing.length;
+    }
+    if (!recorded) return;
     await loadVoiceManifest();
-    if (showing()) buildStatus(`Your ride is ready, with ${missing.length} new voice lines recorded.`, { done: true });
+    if (showing()) buildStatus(`Your ride is ready, with ${recorded} new voice lines recorded.`, { done: true });
   } catch (err) {
     if (showing()) buildStatus("Your ride is ready. The browser voice will read the lines that didn't record.", { done: true });
     $("recorded-status").textContent = `Couldn't record this ride's cues with ElevenLabs: ${err.message ?? err}`;

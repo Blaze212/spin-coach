@@ -31,23 +31,31 @@ export async function recordCues(texts, { key, voiceId, model, dir = VOICE_DIR, 
   const queue = missingTexts(manifest, texts);
   const total = queue.length;
   let done = 0;
+  const record = async (text) => {
+    const id = cueKey(text, voiceId, model);
+    const res = await fetchImpl(`${ELEVENLABS_API}/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
+      method: "POST",
+      headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: model, voice_settings: SETTINGS }),
+    });
+    if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    writeFileSync(join(dir, `${id}.mp3`), Buffer.from(await res.arrayBuffer()));
+    manifest.files[id] = `${id}.mp3`;
+    writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+    done += 1;
+    onRecorded?.(done, total, text);
+  };
   const worker = async () => {
-    for (let text = queue.shift(); text; text = queue.shift()) {
-      const id = cueKey(text, voiceId, model);
-      const res = await fetchImpl(`${ELEVENLABS_API}/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
-        method: "POST",
-        headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-        body: JSON.stringify({ text, model_id: model, voice_settings: SETTINGS }),
-      });
-      if (!res.ok) throw new Error(`ElevenLabs ${res.status}: ${(await res.text()).slice(0, 300)}`);
-      writeFileSync(join(dir, `${id}.mp3`), Buffer.from(await res.arrayBuffer()));
-      manifest.files[id] = `${id}.mp3`;
-      writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-      done += 1;
-      onRecorded?.(done, total, text);
+    try {
+      for (let text = queue.shift(); text; text = queue.shift()) await record(text);
+    } catch (err) {
+      queue.length = 0;
+      throw err;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(concurrency, total) }, worker));
+  const results = await Promise.allSettled(Array.from({ length: Math.min(concurrency, total) }, worker));
+  const failed = results.find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
   return { manifest, recorded: total };
 }
 

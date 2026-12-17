@@ -180,3 +180,12 @@ test("every ride record the app produces can be saved to a file", () => {
     assert.doesNotThrow(() => saveRideRecord(stored, { dir }), `${ride.title} with samples`);
   });
 });
+
+test("a saved ride keeps the flat road gear its lines were written for", () => {
+  const built = fallbackRide(songs, { style: "intervals", baseGear: 11 });
+  const loaded = rideFromFile(JSON.parse(JSON.stringify(rideToFile(built, "Mine"))), 9);
+  assert.equal(loaded.baseGear, 11);
+  assert.deepEqual(loaded.tracks.map((t) => t.gear), built.tracks.map((t) => t.gear));
+  assert.equal(rideFromFile({ ...rideToFile(built), baseGear: undefined }, 9).baseGear, 9);
+  assert.equal(rideFromFile({ ...rideToFile(built), baseGear: "11" }, 9).baseGear, 9);
+});

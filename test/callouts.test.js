@@ -161,3 +161,105 @@ test("buildPrompt leaves the plan's calls to the app", () => {
   assert.match(system.content, /Don't write a heads-up about the next song/);
   assert.match(system.content, /On a sprint song, write no cues/);
 });
+
+const plan = (segs, secs, base = BASE) => normalizeRide({ tracks: segs.map((s, index) => ({ ...s, index })) }, secs.map((sec, n) => song(n, sec)), "ai", base);
+const steady = seg(0, "endurance", [85, 95], [0, 1], [[2, "Settle in. Flat road."]]);
+
+test("a late set still says how far to drop, and leaves room before the next song", () => {
+  const tabata = seg(0, "sprint", [100, 115], [3, 3], [], { intervals: { startSec: 15, workSec: 20, restSec: 10, rounds: 8 } });
+  assert.match(last(plan([tabata, steady], [258, 200]).tracks[0]), /^Done\. Next up, a steady one\. Down three, gear 11\./);
+  const toTheEnd = seg(0, "sprint", [100, 115], [2, 4], [], { intervals: { startSec: 20, workSec: 30, restSec: 30, rounds: 3 } });
+  const t = plan([toTheEnd, steady], [170, 200]).tracks[0];
+  assert.equal(t.intervals.rounds, 2);
+  assert.match(last(t), /^Fifteen seconds\. Next up/);
+});
+
+test("the goodbye never cuts off a last sprint", () => {
+  const t = plan([steady, seg(1, "sprint", [100, 115], [2, 4], [], { intervals: { startSec: 20, workSec: 30, restSec: 30, rounds: 3 } })], [200, 170]).tracks[1];
+  const { startSec, workSec, restSec, rounds } = t.intervals;
+  assert.equal(t.cues.filter((c) => /^Go!/.test(c.text)).length, rounds);
+  assert.ok(t.cues.at(-1).atSec >= startSec + rounds * (workSec + restSec) - restSec);
+});
+
+test("sprints that start too early move back so the song gets an opener and real gear calls", () => {
+  for (const startSec of [0, 3, 9]) {
+    const t = plan([seg(0, "sprint", [100, 115], [2, 4], [], { intervals: { startSec, workSec: 30, restSec: 45, rounds: 2 } }), steady], [200, 200]).tracks[0];
+    assert.match(t.cues[0].text, /^Sprints\./, `start ${startSec}`);
+    assert.equal(textAt(t, t.intervals.startSec), "Go! Up three, gear 13. Thirty seconds, push past 110.");
+  }
+});
+
+test("a very long rest is capped to one the coach can say", () => {
+  const t = plan([seg(0, "sprint", [100, 115], [2, 4], [], { intervals: { startSec: 15, workSec: 30, restSec: 120, rounds: 2 } }), steady], [300, 200]).tracks[0];
+  assert.match(t.cues[0].text, /Thirty seconds hard, ninety easy/);
+});
+
+test("gear changes are counted from the cues that are really spoken", () => {
+  const first = seg(0, "climb", [60, 75], [5, 8], [[2, "Here's your hill. Flat road plus five."], [60, "Bump one."], [178, "Bump one."]]);
+  const second = seg(1, "climb", [60, 75], [6, 8], [[2, "Another hill. Flat road plus six."]]);
+  assert.match(last(plan([first, second], [200, 200]).tracks[0]), /Next up, a climb\. Same gear\./);
+  const t = climb([[2, "Here's your hill. Flat road plus five."], [52, "Bump one."], [89, "Bump one and sit."]], [{ startSec: 60, endSec: 91 }]);
+  assert.equal(textAt(t, 52), undefined);
+  assert.equal(textAt(t, 91), "Bump one and sit.");
+  assert.deepEqual(gearSteps(t, BASE).map((s) => s.gear), [16, 17]);
+});
+
+test("a gear the song's range doesn't allow is never spoken", () => {
+  const t = plan([seg(0, "endurance", [85, 95], [0, 1], [[2, "Flat road plus three, gear 14."], [60, "Bump one."]]), steady], [200, 200]).tracks[0];
+  assert.match(t.cues[0].text, /gear 12\b/);
+  assert.equal(textAt(t, 60), undefined);
+  assert.equal(gearSteps(t, BASE)[0].gear, 12);
+});
+
+test("an opener at 4 seconds survives an early standing section", () => {
+  const t = climb([[4, "My hill. Flat road plus five."]], [{ startSec: 14, endSec: 40 }]);
+  assert.deepEqual([t.cues[0].atSec, t.cues[0].text], [2, "My hill. Flat road plus five."]);
+  assert.match(textAt(t, 14), /\bStand\b/);
+});
+
+test("saysWrongPosition knows more ways to stand, and which sits aren't sitting", () => {
+  assert.equal(saysWrongPosition("Get up out of the seat.", "seated"), true);
+  assert.equal(saysWrongPosition("Let that burn sit in the legs.", "standing"), false);
+});
+
+test("in hundreds of messy AI rides, every spoken gear change matches the screen", () => {
+  let seed = 7;
+  const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  const pick = (list) => list[rnd(list.length)];
+  const lines = ["Bump one.", "Drop two.", "Add two.", "Stand up.", "Sit.", "Bump one and stand.", "Gear 14.", "Flat road plus four.", "Breathe.", "Next up, a climb.", "Flat road."];
+  const phases = ["warmup", "endurance", "climb", "tempo", "sprint", "recovery", "cooldown"];
+  for (let r = 0; r < 400; r++) {
+    const base = 4 + rnd(14);
+    const secs = Array.from({ length: 4 }, () => 70 + rnd(260));
+    const segs = secs.map((sec, i) => {
+      const lo = rnd(14) - 5;
+      const cues = Array.from({ length: rnd(8) }, () => [rnd(sec + 10), pick(lines)]);
+      const intervals = { startSec: rnd(40), workSec: 15 + rnd(46), restSec: 10 + rnd(120), rounds: 1 + rnd(9) };
+      const standing = Array.from({ length: rnd(4) }, () => ({ startSec: rnd(sec), endSec: rnd(sec) }));
+      return seg(i, pick(phases), [70, 90], [lo, lo + rnd(4)], cues, { intervals, standing });
+    });
+    const { tracks } = plan(segs, secs, base);
+    let screen = null;
+    let lastAt = -Infinity;
+    let start = 0;
+    tracks.forEach((t, i) => {
+      for (const c of t.cues) {
+        const where = `ride ${r} song ${i} ${t.phase} ${c.atSec}s: ${c.text}`;
+        assert.doesNotMatch(c.text, /undefined|NaN/, where);
+        assert.ok(start + c.atSec - lastAt >= 12, `${where} too close to the last line`);
+        lastAt = start + c.atSec;
+        const move = c.text.match(/\b(Up|Down) ([a-z-]+), gear (\d+)|\b(Same gear)/);
+        const heads = /\bnext\b/i.test(c.text);
+        const now = heads ? gearAt(tracks[i + 1], 0, base) : gearAt(t, c.atSec, base);
+        if (move?.[3]) {
+          assert.equal(Number(move[3]), now, where);
+          assert.equal(move[2], spell(Math.abs(now - screen)), where);
+          assert.equal(move[1], now > screen ? "Up" : "Down", where);
+        } else if (move) assert.equal(now, screen, where);
+        screen = now;
+      }
+      assert.ok(i === tracks.length - 1 || /\bnext\b/i.test(last(t)), `ride ${r} song ${i} has no heads-up`);
+      start += Math.floor(t.durationMs / 1000);
+    });
+  }
+});
