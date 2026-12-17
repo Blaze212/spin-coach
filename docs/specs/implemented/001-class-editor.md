@@ -1,6 +1,6 @@
 # Class editor
 
-**Status:** Ready for implementation
+**Status:** Implemented - completed 2026-12-16 (PRs #2 and #3); awaiting human verify
 **Owner:** Barton
 **Linear:** BH-273
 **Last updated:** 2026-12-16
