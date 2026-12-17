@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arcPath, coachNote, dialAngle, ftpPct, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
+import { DEFAULT_MAX_HR, HR_ZONES, arcPath, coachNote, dialAngle, ftpPct, hrZoneIndex, parseMaxHr, previousRide, summarize, windowPoints, workKj, zoneIndex } from "../public/metrics.js";
 
 test("zoneIndex uses the seven Coggan power zones", () => {
   assert.equal(zoneIndex(100, 200), 0);
@@ -60,6 +60,25 @@ test("summarize totals the ride and grades each song", () => {
   assert.deepEqual(sum.songs.map((s) => [s.target, s.avgGear, s.gearOff, s.type, s.samples]), [["8", 8, 0, "easy", 60], ["16–18", 16, -1, "climb", 60]]);
 });
 
+test("Review grades a sprint's recoveries against the recovery targets", () => {
+  const sprint = {
+    name: "Go",
+    label: "Sprints",
+    phase: "sprint",
+    durationMs: 60_000,
+    cadence: [100, 115],
+    gear: [12, 14],
+    intervals: { startSec: 0, workSec: 20, restSec: 40, rounds: 1 },
+    steps: [{ atSec: 0, gear: 12, called: true }],
+  };
+  const samples = Array.from({ length: 60 }, (_, k) => (k < 20 ? { t: k * 1000, i: 0, s: k, g: 12, c: 105, p: 400 } : { t: k * 1000, i: 0, s: k, g: 8, c: 80, p: 120 }));
+  const sum = summarize({ id: "s", title: "S", startedAt: 1, ftp: 200, baseGear: 10, tracks: [sprint], samples });
+  assert.equal(sum.gearOnPct, 100);
+  assert.equal(sum.cadenceOnPct, 100);
+  assert.equal(sum.songs[0].gearOff, 0);
+  assert.equal(sum.songs[0].type, "intervals");
+});
+
 test("coachNote calls out the song that fell furthest under target", () => {
   const sum = summarize(record);
   sum.songs[1].gearOff = -3;
@@ -73,4 +92,36 @@ test("previousRide finds the last ride of the same class", () => {
   const history = [record, { id: "1", title: "Test ride", startedAt: 1 }, { id: "0", title: "Other", startedAt: 0 }];
   assert.equal(previousRide(history, record).id, "1");
   assert.equal(previousRide(history, history[1]), null);
+});
+
+test("hrZoneIndex uses five zones as a percent of max heart rate", () => {
+  assert.deepEqual(HR_ZONES.map((z) => z.from), [50, 60, 70, 80, 90]);
+  assert.equal(hrZoneIndex(100, 200), 0);
+  assert.equal(hrZoneIndex(119, 200), 0);
+  assert.equal(hrZoneIndex(120, 200), 1);
+  assert.equal(hrZoneIndex(140, 200), 2);
+  assert.equal(hrZoneIndex(160, 200), 3);
+  assert.equal(hrZoneIndex(180, 200), 4);
+  assert.equal(hrZoneIndex(215, 200), 4);
+  assert.equal(hrZoneIndex(70, 200), 0);
+});
+
+test("parseMaxHr takes a whole number from 100 to 230 bpm and nothing else", () => {
+  assert.equal(DEFAULT_MAX_HR, 185);
+  assert.equal(parseMaxHr("190"), 190);
+  assert.equal(parseMaxHr("185.6"), 186);
+  assert.equal(parseMaxHr("100"), 100);
+  assert.equal(parseMaxHr("230"), 230);
+  for (const bad of ["", null, undefined, "abc", "99", "231", "-5"]) assert.equal(parseMaxHr(bad), null);
+});
+
+test("summarize counts minutes in each heart rate zone from the ride's max heart rate", () => {
+  assert.deepEqual(summarize(record).hrZoneMin, [0, 1, 0, 1, 0]);
+  assert.deepEqual(summarize({ ...record, maxHr: 230 }).hrZoneMin, [1, 1, 0, 0, 0]);
+  const noHr = { ...record, samples: record.samples.map((s) => ({ ...s, h: null })) };
+  assert.equal(summarize(noHr).hrZoneMin, null);
+});
+
+test("summarize falls back to the default max heart rate when the record's is junk", () => {
+  for (const maxHr of [0, "abc", -5]) assert.deepEqual(summarize({ ...record, maxHr }).hrZoneMin, [0, 1, 0, 1, 0]);
 });

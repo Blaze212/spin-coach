@@ -15,6 +15,9 @@
         margin: 0 auto;
       }
       main > div { min-width: 0; }
+      @media (min-width: 861px) {
+        body:not(.riding) main > div { align-self: end; position: sticky; bottom: 0; min-height: 100vh; }
+      }
       @media (max-width: 860px) {
         main { grid-template-columns: 1fr; padding: 16px; }
       }
@@ -111,7 +114,14 @@
       .graph-legend { display: flex; gap: 16px; font-size: 12px; align-items: baseline; }
       .graph-legend .pw { color: var(--power-line); }
       .graph-legend .cd { color: var(--cadence-line); }
-      #graph { width: 100%; height: 140px; }
+      .graph-legend .hrl { color: var(--hr-line); }
+      .graph-body { display: flex; gap: 12px; }
+      #graph { width: 100%; height: 140px; flex: 1; min-width: 0; }
+      .hr-meter { width: 44px; height: 140px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .hr-meter b { font-size: 16px; font-variant-numeric: tabular-nums; }
+      .hr-meter span { font-size: 12px; font-weight: 700; }
+      #hr-bar { width: 24px; flex: 1; min-height: 0; border-radius: 4px; }
+      #hr-zone { display: block; }
       .tiles { width: 200px; display: flex; flex-direction: column; gap: 10px; }
       .tiles .card { flex: 1; }
       .tiles b { display: block; font-size: 28px; font-variant-numeric: tabular-nums; }
@@ -137,6 +147,11 @@
       ol.timeline ul li { border: 0; padding: 2px 0; }
       ol.timeline ul li.fired { text-decoration: line-through; opacity: 0.6; }
       .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+      .build-status { margin-top: 10px; font-size: 13px; display: grid; gap: 8px; }
+      .build-status p { display: flex; gap: 8px; align-items: center; margin: 0; }
+      .spinner { width: 14px; height: 14px; flex: none; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+      @keyframes spin { to { transform: rotate(1turn); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
       .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; }
     </style>
   </head>
@@ -191,10 +206,19 @@
             <button id="bike-other" class="hidden">Use a different bike</button>
           </div>
           <div id="bike-status" class="hint">Chrome on a laptop. Turn the console on by pedalling, then connect.</div>
+          <div class="row" style="margin-top: 8px">
+            <button id="hr-connect">Connect heart rate</button>
+            <button id="hr-sim">Simulated HR</button>
+            <button id="hr-disconnect" class="hidden">Disconnect heart rate</button>
+          </div>
+          <div id="hr-status" class="hint">A Garmin watch with Broadcast Heart Rate on, or a chest strap. It wins over the bike's heart rate.</div>
           <label><input type="checkbox" id="nudges" checked /> Coach me when I'm off target</label>
           <label for="ftp">FTP in watts</label>
           <input id="ftp" type="number" min="50" max="600" value="200" />
           <div class="hint">Your one-hour best power. It sets the seven power zones on the gauge and the review.</div>
+          <label for="max-hr">Max heart rate in bpm</label>
+          <input id="max-hr" type="number" min="100" max="230" placeholder="185" />
+          <div id="max-hr-hint" class="hint">Set your max heart rate for accurate zones.</div>
           <div id="bike-error" class="error"></div>
         </section>
 
@@ -224,7 +248,18 @@
                 <option value="3">Hard</option>
               </select>
             </div>
+            <div>
+              <label for="length">Length</label>
+              <select id="length">
+                <option value="30">30 min</option>
+                <option value="40">40 min</option>
+                <option value="45">45 min</option>
+                <option value="60">60 min</option>
+                <option value="0">Whole playlist</option>
+              </select>
+            </div>
           </div>
+          <div class="hint">Shuffles the Spotify playlist, then picks songs until the ride is as close to this length as it can get, skipping any song that would run too long. Each build gives a different mix. Whole playlist plays every song in a random order.</div>
           <label for="base-gear">Flat road gear (Keiser M3i, 1–24)</label>
           <input id="base-gear" type="number" min="1" max="24" value="10" />
           <div class="hint">Usually 8–12. Every cue is counted up or down from this.</div>
@@ -232,13 +267,25 @@
           <input id="notes" placeholder="e.g. knee is tender, keep climbs seated" />
           <label><input type="checkbox" id="use-ai" /> Write cues with AI (OpenRouter)</label>
           <div id="ai-opts" class="hidden">
-            <label for="or-key">OpenRouter API key</label>
-            <input id="or-key" type="password" autocomplete="off" placeholder="sk-or-..." />
+            <div id="or-key-row">
+              <label for="or-key">OpenRouter API key</label>
+              <input id="or-key" type="password" autocomplete="off" placeholder="sk-or-..." />
+              <div class="hint">Stored in this browser only. Or set <code>OPENROUTER_API_KEY</code> in <code>.env</code>.</div>
+            </div>
+            <div id="or-key-source" class="hint hidden">OpenRouter key set by <code>OPENROUTER_API_KEY</code> in <code>.env</code>.</div>
             <label for="model">Model</label>
-            <input id="model" value="openai/gpt-5.4-mini" />
-            <div class="hint">Stored in this browser only. Without AI, cues come from built-in templates.</div>
+            <select id="model">
+              <option value="openai/gpt-6-luna">OpenAI GPT-6 Luna · $0.10 / $0.50 per M tokens</option>
+              <option value="deepseek/deepseek-v4.1-flash-1017">DeepSeek V4.1 Flash · $0.03 / $0.26 per M tokens</option>
+              <option value="openai/gpt-5.4-mini">OpenAI GPT-5.4 Mini · $0.75 / $4.50 per M tokens</option>
+            </select>
+            <div class="hint">Without AI, cues come from built-in templates.</div>
           </div>
           <button id="generate" class="primary" style="margin-top: 14px">Build ride</button>
+          <div id="build-status" class="build-status hidden">
+            <p><span id="build-spinner" class="spinner"></span><span id="build-text" role="status"></span></p>
+            <div id="build-bar" class="bar hidden"><div></div></div>
+          </div>
           <div id="gen-error" class="error"></div>
         </section>
 
@@ -300,6 +347,7 @@
               <small>Gear</small>
               <b><span id="gear">--</span> <span class="muted">→</span> <span id="gear-target">--</span></b>
               <span id="gear-state" class="state"></span>
+              <span id="position" class="state"></span>
               <span id="gear-offset" class="muted"></span>
             </div>
             <div class="card dial-card">
@@ -315,11 +363,18 @@
 
           <div class="rs-row">
             <div class="card graph-card">
-              <div class="graph-legend"><small>Last 5 min</small><span class="pw">— power</span><span class="cd">— cadence</span></div>
-              <svg id="graph" viewBox="0 0 880 150" preserveAspectRatio="none" role="img" aria-label="Power and cadence over the last five minutes"></svg>
+              <div class="graph-legend"><small>Last 5 min</small><span class="pw">— power</span><span class="cd">— cadence</span><span id="hr-legend" class="hrl hidden">— heart rate</span></div>
+              <div class="graph-body">
+                <svg id="graph" viewBox="0 0 880 150" preserveAspectRatio="none" role="img" aria-label="Power and cadence over the last five minutes"></svg>
+                <div id="hr-meter" class="hr-meter hidden">
+                  <b id="hr-bar-bpm">--</b>
+                  <svg id="hr-bar" viewBox="0 0 24 150" preserveAspectRatio="none" role="img" aria-label="Heart rate zone bar"></svg>
+                  <span id="hr-bar-zone"></span>
+                </div>
+              </div>
             </div>
             <div class="tiles">
-              <div class="card"><small>Heart rate</small><b id="hr">--</b></div>
+              <div class="card"><small>Heart rate</small><b id="hr">--</b><span id="hr-source" class="muted"></span><span id="hr-zone" class="state"></span></div>
               <div class="card"><small>Total work</small><b id="kj">0</b></div>
             </div>
           </div>
@@ -332,6 +387,10 @@
             <button id="finish" disabled>Finish ride</button>
             <button id="test-voice">Test voice</button>
             <button id="toggle-setup">Hide setup</button>
+          </div>
+          <div id="save-class-row" class="row hidden" style="margin-top: 8px">
+            <input id="class-name" placeholder="Class name" />
+            <button id="save-class" style="flex: none; width: auto">Save class</button>
           </div>
           <button id="save-playlist" class="hidden" style="margin-top: 8px">Save as Spotify playlist</button>
           <div id="save-result" class="hint"></div>

@@ -1,4 +1,5 @@
-import { gearDiff, rideType } from "./targets.js";
+import { DEFAULT_BASE } from "./gears.js";
+import { gearDiff, rideType, targetsAt } from "./targets.js";
 
 export const DEFAULT_FTP = 200;
 export const ZONES = [
@@ -11,6 +12,14 @@ export const ZONES = [
   { from: 150, name: "Neuromuscular" },
 ];
 export const ZONE_MAX_PCT = 200;
+export const DEFAULT_MAX_HR = 185;
+export const HR_ZONES = [
+  { from: 50, name: "Very light" },
+  { from: 60, name: "Light" },
+  { from: 70, name: "Moderate" },
+  { from: 80, name: "Hard" },
+  { from: 90, name: "Maximum" },
+];
 export const WINDOW_MS = 5 * 60_000;
 const MAX_GAP_SEC = 5;
 const MIN_SONG_SAMPLES = 30;
@@ -22,6 +31,17 @@ export function ftpPct(power, ftp) {
 export function zoneIndex(power, ftp) {
   const pct = (power / ftp) * 100;
   return ZONES.reduce((found, z, i) => (pct >= z.from ? i : found), 0);
+}
+
+export function hrZoneIndex(bpm, maxHr) {
+  const pct = (bpm / maxHr) * 100;
+  return HR_ZONES.reduce((found, z, i) => (pct >= z.from ? i : found), 0);
+}
+
+export function parseMaxHr(raw) {
+  if (raw == null || raw === "") return null;
+  const v = Math.round(Number(raw));
+  return v >= 100 && v <= 230 ? v : null;
 }
 
 export function dialAngle(value, lo, hi) {
@@ -68,9 +88,14 @@ export function workKj(samples) {
 const avg = (xs) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 const pct = (hits, total) => (total ? Math.round((hits / total) * 100) : null);
 
-function songSummary(track, samples) {
+function sampleDiff(sample, track, base) {
+  const now = targetsAt(track, track.steps, sample.s, base);
+  return gearDiff(sample.g, now, now.steps, sample.s);
+}
+
+function songSummary(track, samples, base) {
   const gears = samples.map((s) => s.g).filter((g) => g != null);
-  const diffs = samples.map((s) => gearDiff(s.g, track, track.steps, s.s)).filter((d) => d != null);
+  const diffs = samples.map((s) => sampleDiff(s, track, base)).filter((d) => d != null);
   const lo = Math.min(...track.steps.map((s) => s.gear));
   const hi = Math.max(...track.steps.map((s) => s.gear));
   return {
@@ -88,7 +113,10 @@ function songSummary(track, samples) {
 
 export function summarize(record) {
   const { samples, tracks, ftp } = record;
+  const base = record.baseGear ?? DEFAULT_BASE;
+  const maxHr = parseMaxHr(record.maxHr) ?? DEFAULT_MAX_HR;
   const zoneSec = ZONES.map(() => 0);
+  const hrSec = HR_ZONES.map(() => 0);
   let gearHits = 0;
   let gearTotal = 0;
   let cadHits = 0;
@@ -98,14 +126,16 @@ export function summarize(record) {
     if (!track) return;
     const dt = i ? Math.min(MAX_GAP_SEC, (s.t - samples[i - 1].t) / 1000) : 0;
     if (s.p != null && dt > 0) zoneSec[zoneIndex(s.p, ftp)] += dt;
-    const diff = gearDiff(s.g, track, track.steps, s.s);
+    if (s.h != null && dt > 0) hrSec[hrZoneIndex(s.h, maxHr)] += dt;
+    const diff = sampleDiff(s, track, base);
     if (diff != null) {
       gearTotal += 1;
       if (diff === 0) gearHits += 1;
     }
     if (s.c != null) {
+      const [lo, hi] = targetsAt(track, track.steps, s.s, base).cadence;
       cadTotal += 1;
-      if (s.c >= track.cadence[0] && s.c <= track.cadence[1]) cadHits += 1;
+      if (s.c >= lo && s.c <= hi) cadHits += 1;
     }
   });
   const hrs = samples.map((s) => s.h).filter((h) => h != null);
@@ -120,9 +150,10 @@ export function summarize(record) {
     maxHr: hrs.length ? Math.max(...hrs) : null,
     distance: distances.length > 1 ? +(distances.at(-1) - distances[0]).toFixed(1) : null,
     zoneMin: zoneSec.map((sec) => Math.round(sec / 60)),
+    hrZoneMin: hrs.length ? hrSec.map((sec) => Math.round(sec / 60)) : null,
     gearOnPct: pct(gearHits, gearTotal),
     cadenceOnPct: pct(cadHits, cadTotal),
-    songs: tracks.map((t, i) => songSummary(t, samples.filter((s) => s.i === i))),
+    songs: tracks.map((t, i) => songSummary(t, samples.filter((s) => s.i === i), base)),
   };
 }
 

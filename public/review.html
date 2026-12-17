@@ -58,6 +58,8 @@
       td.ok { color: var(--good); }
       td.off { color: var(--warn); }
       th + th, td + td { padding-left: 10px; }
+      .drops { margin: -6px 0 14px; color: var(--muted); font-size: 14px; }
+      .unsaved { margin: 0 0 12px; color: var(--warn); font-weight: 600; font-size: 14px; }
       .empty { text-align: center; padding: 80px 20px; color: var(--muted); }
       @media (max-width: 960px) {
         .body { flex-direction: column; align-items: stretch; }
@@ -74,6 +76,7 @@
       <nav><a href="/">Ride</a><a href="review.html" aria-current="page">Review</a><a href="library.html">Library</a></nav>
     </header>
     <main>
+      <p id="unsaved" class="unsaved hidden"></p>
       <div id="empty" class="empty hidden">
         No rides to review yet. Connect the bike, ride a class, and it shows up here when you finish.
       </div>
@@ -90,10 +93,13 @@
           </div>
         </div>
 
+        <p id="drops" class="drops hidden"></p>
+
         <div class="tabs">
           <button data-metric="gear" aria-pressed="true">Gear</button>
           <button data-metric="power" aria-pressed="false">Power</button>
           <button data-metric="cadence" aria-pressed="false">Cadence</button>
+          <button id="hr-tab" data-metric="hr" aria-pressed="false" class="hidden">Heart rate</button>
           <span id="key" class="key"></span>
         </div>
         <div class="chart"><svg id="chart" viewBox="0 0 1216 250" preserveAspectRatio="none" role="img" aria-label="Your ride against the targets"></svg></div>
@@ -107,6 +113,11 @@
               <small>Time in power zones</small>
               <div id="zonebar" class="zonebar"></div>
               <div id="zonekey" class="zonekey"></div>
+            </div>
+            <div id="hr-zones" class="card hidden">
+              <small>Time in heart rate zones</small>
+              <div id="hr-zonebar" class="zonebar"></div>
+              <div id="hr-zonekey" class="zonekey"></div>
             </div>
             <div class="pair">
               <div class="card"><small>Gear on target</small><b id="gear-on">--</b></div>

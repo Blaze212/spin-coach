@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { gearDiff, gearFromCue, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "../public/targets.js";
-import { rideFromFile } from "../public/ride.js";
+import { POSITION_LABELS, gearDiff, gearFromCue, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "../public/targets.js";
+import { emptyNudgeState, nextNudge } from "../public/nudges.js";
+import { fallbackRide, rideFromFile } from "../public/ride.js";
 
 const saturday = rideFromFile(JSON.parse(readFileSync(new URL("../public/rides/2026-11-28-saturday-mixed.json", import.meta.url))), 10);
 
@@ -68,4 +69,175 @@ test("rideType maps phases to the five ride colors", () => {
   assert.deepEqual(saturday.tracks.map(rideType), [
     "easy", "flat", "flat", "climb", "easy", "flat", "flat", "climb", "sprint", "easy", "intervals", "climb", "sprint", "easy",
   ]);
+});
+
+test("rideType puts tempo with flat road", () => {
+  assert.equal(rideType({ phase: "tempo" }), "flat");
+});
+
+const sprintSong = fallbackRide(
+  [
+    { uri: "a", name: "A", artist: "", durationMs: 180_000 },
+    { uri: "s", name: "S", artist: "", durationMs: 240_000 },
+    { uri: "b", name: "B", artist: "", durationMs: 180_000 },
+  ],
+  { style: "intervals", intensity: 2, baseGear: 10 },
+).tracks[1];
+
+test("a sprint's work periods use the sprint targets, its recoveries the recovery targets", () => {
+  const steps = gearSteps(sprintSong, 10);
+  const { startSec, workSec } = sprintSong.intervals;
+  const work = targetsAt(sprintSong, steps, startSec + 5, 10);
+  assert.deepEqual(work.cadence, sprintSong.cadence);
+  assert.equal(targetGearText(work, work.steps, startSec + 5), "12");
+  const rest = targetsAt(sprintSong, steps, startSec + workSec + 5, 10);
+  assert.deepEqual(rest.cadence, [60, 95]);
+  assert.deepEqual(rest.gear, [7, 9]);
+  assert.equal(targetGearText(rest, rest.steps, startSec + workSec + 5), "7–9");
+  assert.equal(gearDiff(13, rest, rest.steps, startSec + workSec + 5), 4);
+  assert.equal(gearDiff(8, rest, rest.steps, startSec + workSec + 5), 0);
+});
+
+test("before the first sprint and after the last, the targets are recovery", () => {
+  const steps = gearSteps(sprintSong, 10);
+  assert.deepEqual(targetsAt(sprintSong, steps, 5, 10).gear, [7, 9]);
+  assert.deepEqual(targetsAt(sprintSong, steps, 235, 10).cadence, [60, 95]);
+});
+
+test("a Tabata's ten second rests ease the cadence but keep the gear", () => {
+  const tabata = saturday.tracks[10];
+  const steps = gearSteps(tabata, 10);
+  const work = targetsAt(tabata, steps, 20, 10);
+  assert.deepEqual(work.cadence, [95, 120]);
+  assert.equal(targetGearText(work, work.steps, 20), "13");
+  const rest = targetsAt(tabata, steps, 37, 10);
+  assert.deepEqual(rest.cadence, [60, 95]);
+  assert.equal(targetGearText(rest, rest.steps, 37), "13");
+  assert.equal(gearDiff(13, rest, rest.steps, 37), 0);
+});
+
+test("a song without intervals keeps its targets for the whole song", () => {
+  const old = saturday.tracks[8];
+  const steps = gearSteps(old, 10);
+  [0, 60, 170].forEach((sec) => {
+    const t = targetsAt(old, steps, sec, 10);
+    assert.deepEqual([t.cadence, t.gear, t.steps, t.period], [old.cadence, old.gear, steps, null]);
+  });
+});
+
+test("targetsAt names the period and how long is left in it", () => {
+  const steps = gearSteps(sprintSong, 10);
+  const { startSec, workSec } = sprintSong.intervals;
+  assert.deepEqual(targetsAt(sprintSong, steps, startSec + 5, 10).period, { key: "work:1", leftMs: (workSec - 5) * 1000 });
+  assert.equal(targetsAt(sprintSong, steps, startSec + workSec, 10).period.key, "rest:1");
+});
+
+test("after the last sprint, nudges count the time left in the song", () => {
+  const steps = gearSteps(sprintSong, 10);
+  const { startSec, workSec, restSec, rounds } = sprintSong.intervals;
+  const end = startSec + rounds * (workSec + restSec) - restSec;
+  const done = targetsAt(sprintSong, steps, end + 5, 10).period;
+  assert.equal(done.key.split(":")[0], "done");
+  assert.equal(done.leftMs, (240 - end - 5) * 1000);
+  assert.equal(targetsAt(sprintSong, steps, 5, 10).period.leftMs, (startSec - 5) * 1000);
+});
+
+test("a Tabata's get-ready and finish use full recovery targets, only its rests keep the gear", () => {
+  const tabata = saturday.tracks[10];
+  const steps = gearSteps(tabata, 10);
+  const before = targetsAt(tabata, steps, 5, 10);
+  assert.deepEqual([before.cadence, before.gear], [[60, 95], [7, 9]]);
+  const done = targetsAt(tabata, steps, 250, 10);
+  assert.deepEqual([done.cadence, done.gear], [[60, 95], [7, 9]]);
+  assert.equal(targetGearText(done, done.steps, 250), "7–9");
+});
+
+const climbRide = (intensity = 2) =>
+  fallbackRide(
+    [
+      { uri: "a", name: "A", artist: "", durationMs: 180_000 },
+      { uri: "c", name: "C", artist: "", durationMs: 240_000 },
+      { uri: "b", name: "B", artist: "", durationMs: 180_000 },
+    ],
+    { style: "hills", intensity, baseGear: 10 },
+  );
+const climbSong = climbRide().tracks[1];
+const climbAt = (sec, track = climbSong) => targetsAt(track, gearSteps(track, 10), sec, 10);
+
+test("a template climb has seated and standing sections, each started by its own cue", () => {
+  assert.ok(climbSong.standing.length >= 1);
+  const positions = climbSong.cues.map((c) => climbAt(c.atSec + 1).position);
+  assert.ok(positions.includes("seated") && positions.includes("standing"));
+  climbSong.standing.forEach(({ startSec }) => {
+    const cue = climbSong.cues.find((c) => c.atSec === startSec);
+    assert.match(cue.text, /\bstand\b/i);
+  });
+  const sitAgain = climbSong.cues.find((c) => c.atSec === climbSong.standing[0].endSec);
+  assert.match(sitAgain.text, /\bsit\b/i);
+  assert.match(climbSong.cues[0].text, /\bseated\b/i);
+});
+
+test("a climb's cadence target comes down as the gear goes up", () => {
+  const steps = gearSteps(climbSong, 10);
+  const top = steps.at(-1);
+  assert.ok(top.gear > steps[0].gear);
+  const start = climbAt(5);
+  const summit = climbAt(top.atSec + 1);
+  assert.deepEqual(start.cadence, climbSong.cadence);
+  assert.ok(summit.cadence[0] < start.cadence[0] && summit.cadence[1] < start.cadence[1]);
+});
+
+test("standing gets its own lower cadence range at the same gear", () => {
+  const [first] = climbSong.standing;
+  const standing = climbAt(first.endSec - 1);
+  const seated = climbAt(first.endSec + 1);
+  assert.equal(standing.position, "standing");
+  assert.equal(seated.position, "seated");
+  assert.equal(targetGearText(standing, standing.steps, first.endSec - 1), targetGearText(seated, seated.steps, first.endSec + 1));
+  assert.deepEqual(standing.cadence, [seated.cadence[0] - 5, seated.cadence[1] - 5]);
+});
+
+test("a climb's cadence target never drops below 50", () => {
+  const steep = { ...climbSong, cadence: [55, 70], standing: [{ startSec: 0, endSec: 240 }], cues: [{ atSec: 2, text: "Gear 10." }, { atSec: 60, text: "Gear 24." }] };
+  const t = targetsAt({ ...steep, gear: [10, 24] }, gearSteps({ ...steep, gear: [10, 24] }, 10), 100, 10);
+  assert.deepEqual(t.cadence, [50, 65]);
+});
+
+test("a climb with no standing sections is a seated climb whose cadence still follows the gear", () => {
+  const seatedOnly = { ...climbSong, standing: [] };
+  const top = gearSteps(seatedOnly, 10).at(-1).atSec + 1;
+  const t = targetsAt(seatedOnly, gearSteps(seatedOnly, 10), top, 10);
+  assert.equal(t.position, "seated");
+  assert.ok(t.cadence[0] < climbSong.cadence[0]);
+});
+
+test("saved climbs without standing sections keep one cadence and no position", () => {
+  [3, 7, 11].forEach((i) => {
+    const old = saturday.tracks[i];
+    const steps = gearSteps(old, 10);
+    [5, 100, 200].forEach((sec) => {
+      const t = targetsAt(old, steps, sec, 10);
+      assert.deepEqual(t.cadence, old.cadence);
+      assert.equal(t.position ?? null, null);
+    });
+  });
+});
+
+test("off-target nudges use the climb's cadence for that moment", () => {
+  const [, last] = climbSong.standing;
+  const sec = last.startSec + 1;
+  const now = climbAt(sec);
+  assert.ok(now.cadence[0] < climbSong.cadence[0]);
+  let state = emptyNudgeState();
+  const said = [];
+  for (let k = 0; k < 10; k++) {
+    const out = nextNudge(state, { reading: { cadence: now.cadence[0] - 5, gear: null }, track: now, period: now.period, positionMs: (sec + k) * 1000, now: k * 1000 });
+    state = out.state;
+    if (out.text) said.push(out.text);
+  }
+  assert.deepEqual(said, [`Legs are slowing down. Get back up to ${now.cadence[0]}.`]);
+});
+
+test("POSITION_LABELS names seated and standing for the ride screen", () => {
+  assert.deepEqual(POSITION_LABELS, { seated: "Seated", standing: "Standing" });
 });

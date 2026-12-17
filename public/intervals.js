@@ -1,3 +1,10 @@
+export const SHORT_REST_SEC = 20;
+
+export function intervalLabels(iv) {
+  const recovers = iv.restSec >= SHORT_REST_SEC;
+  return { before: "Get ready", work: recovers ? "Sprint" : "Work", rest: recovers ? "Recover" : "Rest", done: "Done" };
+}
+
 export function validIntervals(iv) {
   if (!iv || typeof iv !== "object") return null;
   const { startSec, workSec, restSec, rounds } = iv;

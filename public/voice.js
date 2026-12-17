@@ -16,3 +16,14 @@ export function recordedFile(manifest, text) {
 export function cueTexts(rides) {
   return [...new Set(rides.flatMap((r) => r.tracks.flatMap((t) => t.cues.map((c) => c.text.trim())))).values()];
 }
+
+const BATCH = 6;
+
+export async function recordInBatches(texts, { post, onProgress }) {
+  onProgress(0, texts.length);
+  for (let done = 0; done < texts.length; done += BATCH) {
+    const batch = texts.slice(done, done + BATCH);
+    await post(batch);
+    onProgress(done + batch.length, texts.length);
+  }
+}

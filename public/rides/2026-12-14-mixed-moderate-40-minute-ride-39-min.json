@@ -1,0 +1,342 @@
+{
+ "title": "Mixed Moderate 40-Minute Ride, 39 min",
+ "summary": "A mixed moderate ride with a warm up, endurance blocks, climbs, sprints, recovery, and a cool down. Gear offsets are from flat road gear 10.",
+ "tracks": [
+  {
+   "uri": "spotify:track:2wmoP7OYhwpyEiXVjTDMeD",
+   "name": "Bang",
+   "artist": "Broadside, Joshua Roberts",
+   "durationMs": 162600,
+   "phase": "warmup",
+   "label": "Warm up",
+   "cadenceMin": 80,
+   "cadenceMax": 90,
+   "gearOffsetMin": -1,
+   "gearOffsetMax": 1,
+   "cues": [
+    {
+     "atSec": 2,
+     "text": "Warm up, 80 to 90 RPM, flat road minus one, gear 9."
+    },
+    {
+     "atSec": 60,
+     "text": "Ease into flat road, gear 10, smooth breath."
+    },
+    {
+     "atSec": 110,
+     "text": "Add one, flat road plus one, gear 11, steady."
+    },
+    {
+     "atSec": 148,
+     "text": "Next up endurance, 85 to 95 RPM, flat road plus one."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:2uuTo18bRgXj3RvlbZKMvU",
+   "name": "The Adventure",
+   "artist": "Angels & Airwaves",
+   "durationMs": 312533,
+   "phase": "endurance",
+   "label": "Endurance",
+   "cadenceMin": 85,
+   "cadenceMax": 95,
+   "gearOffsetMin": 1,
+   "gearOffsetMax": 3,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Endurance, 85 to 95 RPM, flat road plus one, gear 11."
+    },
+    {
+     "atSec": 85,
+     "text": "Bump one, gear 12, hold smooth circles."
+    },
+    {
+     "atSec": 170,
+     "text": "Flat road plus three, gear 13, breathe steady."
+    },
+    {
+     "atSec": 240,
+     "text": "Settle at plus two, gear 12, relax shoulders."
+    },
+    {
+     "atSec": 298,
+     "text": "Next is a climb, 65 to 75 RPM, flat road plus six."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:4yJx7iXreI1L5WELFtcpEc",
+   "name": "Shadows",
+   "artist": "Lindsey Stirling",
+   "durationMs": 223458,
+   "phase": "climb",
+   "label": "Climb",
+   "cadenceMin": 65,
+   "cadenceMax": 75,
+   "gearOffsetMin": 5,
+   "gearOffsetMax": 8,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Climb, 65 to 75 RPM, flat road plus five, gear 15."
+    },
+    {
+     "atSec": 60,
+     "text": "Bump one, gear 16, stay seated and strong."
+    },
+    {
+     "atSec": 110,
+     "text": "Bump one, then one more, plus eight, gear 18."
+    },
+    {
+     "atSec": 160,
+     "text": "Drop three to plus five, gear 15, recover and climb."
+    },
+    {
+     "atSec": 208,
+     "text": "Next, sprint, 100 to 110 RPM, flat road plus two."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:0Orpf6gjHFDkrntyjLR4SF",
+   "name": "Awakening",
+   "artist": "Yellowcard",
+   "durationMs": 263922,
+   "phase": "sprint",
+   "label": "Intervals",
+   "cadenceMin": 100,
+   "cadenceMax": 110,
+   "gearOffsetMin": 2,
+   "gearOffsetMax": 4,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Sprint, 100 to 110 RPM, flat road plus two, gear 12."
+    },
+    {
+     "atSec": 70,
+     "text": "Bump one to plus three, gear 13, quick legs."
+    },
+    {
+     "atSec": 130,
+     "text": "Back to plus two, gear 12, control the breath."
+    },
+    {
+     "atSec": 190,
+     "text": "Final push, plus three, gear 13, 100 plus RPM."
+    },
+    {
+     "atSec": 249,
+     "text": "Next is endurance, 85 to 95 RPM, flat road plus two."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:3pl6XnXRcrkwGsxQbyT1RF",
+   "name": "Spirit of the Wild",
+   "artist": "BrunuhVille",
+   "durationMs": 244816,
+   "phase": "recovery",
+   "label": "Recovery",
+   "cadenceMin": 80,
+   "cadenceMax": 90,
+   "gearOffsetMin": -3,
+   "gearOffsetMax": -1,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Recovery, 80 to 90 RPM, flat road minus three, gear 7."
+    },
+    {
+     "atSec": 70,
+     "text": "Ease to minus two, gear 8, breathe deep."
+    },
+    {
+     "atSec": 130,
+     "text": "Flat road minus one, gear 9, spin light."
+    },
+    {
+     "atSec": 185,
+     "text": "Stay relaxed, gear 8, soft knees."
+    },
+    {
+     "atSec": 230,
+     "text": "Next is a hill, 70 to 80 RPM, flat road plus five."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:6dXizHF3KbmdvOgvMAhnQC",
+   "name": "Underclass Hero",
+   "artist": "Sum 41",
+   "durationMs": 194133,
+   "phase": "climb",
+   "label": "Climb",
+   "cadenceMin": 70,
+   "cadenceMax": 80,
+   "gearOffsetMin": 5,
+   "gearOffsetMax": 8,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Climb, 70 to 80 RPM, flat road plus five, gear 15."
+    },
+    {
+     "atSec": 60,
+     "text": "Bump one, gear 16, drive through the pedals."
+    },
+    {
+     "atSec": 110,
+     "text": "Bump one, then one more, plus eight, gear 18."
+    },
+    {
+     "atSec": 145,
+     "text": "Drop three to plus five, gear 15, reset and climb."
+    },
+    {
+     "atSec": 179,
+     "text": "Next, sprint, 100 to 110 RPM, flat road plus three."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:7JTRGcO7kTZuUTgvq8zqkF",
+   "name": "Rebel Girl",
+   "artist": "Angels & Airwaves",
+   "durationMs": 226013,
+   "phase": "sprint",
+   "label": "Intervals",
+   "cadenceMin": 100,
+   "cadenceMax": 110,
+   "gearOffsetMin": 2,
+   "gearOffsetMax": 4,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Sprint, 100 to 110 RPM, flat road plus two, gear 12."
+    },
+    {
+     "atSec": 65,
+     "text": "Bump one to plus three, gear 13, fast and loose."
+    },
+    {
+     "atSec": 120,
+     "text": "Back to plus two, gear 12, steady breath."
+    },
+    {
+     "atSec": 170,
+     "text": "Final surge, plus four, gear 14, hold form."
+    },
+    {
+     "atSec": 211,
+     "text": "Next is a climb, 65 to 75 RPM, flat road plus six."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:11RX9JI2RFo70n5XH8U3Mk",
+   "name": "Lavender Bones",
+   "artist": "Stand Atlantic",
+   "durationMs": 204253,
+   "phase": "climb",
+   "label": "Climb",
+   "cadenceMin": 65,
+   "cadenceMax": 75,
+   "gearOffsetMin": 5,
+   "gearOffsetMax": 8,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Climb, 65 to 75 RPM, flat road plus six, gear 16."
+    },
+    {
+     "atSec": 55,
+     "text": "Bump one, gear 17, stay over the pedals."
+    },
+    {
+     "atSec": 100,
+     "text": "Bump one, gear 18, breathe and grind."
+    },
+    {
+     "atSec": 145,
+     "text": "Drop three to plus five, gear 15, recover and rebuild."
+    },
+    {
+     "atSec": 189,
+     "text": "Next, endurance, 85 to 95 RPM, flat road plus two."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:0T8P86fvSK8kCUJFYPZbIH",
+   "name": "All Signs Point To Lauderdale",
+   "artist": "A Day To Remember",
+   "durationMs": 197200,
+   "phase": "endurance",
+   "label": "Endurance",
+   "cadenceMin": 85,
+   "cadenceMax": 95,
+   "gearOffsetMin": 1,
+   "gearOffsetMax": 3,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Endurance, 85 to 95 RPM, flat road plus one, gear 11."
+    },
+    {
+     "atSec": 60,
+     "text": "Bump to plus two, gear 12, smooth and steady."
+    },
+    {
+     "atSec": 115,
+     "text": "Plus three, gear 13, hold tall posture."
+    },
+    {
+     "atSec": 155,
+     "text": "Back to plus two, gear 12, control the breath."
+    },
+    {
+     "atSec": 182,
+     "text": "Next is cool down, 70 to 80 RPM, flat road minus one."
+    }
+   ]
+  },
+  {
+   "uri": "spotify:track:4WfV6XGYT2WXAlozlNk2KS",
+   "name": "Call To Arms",
+   "artist": "Angels & Airwaves",
+   "durationMs": 305320,
+   "phase": "cooldown",
+   "label": "Cool down",
+   "cadenceMin": 70,
+   "cadenceMax": 80,
+   "gearOffsetMin": -2,
+   "gearOffsetMax": 0,
+   "cues": [
+    {
+     "atSec": 3,
+     "text": "Cool down, 70 to 80 RPM, flat road minus two, gear 8."
+    },
+    {
+     "atSec": 75,
+     "text": "Ease to minus one, gear 9, breathe deeply."
+    },
+    {
+     "atSec": 150,
+     "text": "Flat road, gear 10, relax shoulders."
+    },
+    {
+     "atSec": 220,
+     "text": "Stay easy, gear 9, let the heart rate fall."
+    },
+    {
+     "atSec": 290,
+     "text": "Final fifteen seconds, cool down, finish smooth, nice work."
+    }
+   ]
+  }
+ ]
+}

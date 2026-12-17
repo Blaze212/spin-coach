@@ -1,4 +1,6 @@
-import { clampGear } from "./gears.js";
+import { clampGear, toGears } from "./gears.js";
+import { SHORT_REST_SEC, intervalAt } from "./intervals.js";
+import { PHASES } from "./phases.js";
 
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14 };
 const NUM = `(\\d+|${Object.keys(WORDS).join("|")})`;
@@ -12,7 +14,13 @@ export const TYPES = {
   sprint: "Sprint",
 };
 
-const PHASE_TYPE = { warmup: "easy", recovery: "easy", cooldown: "easy", endurance: "flat", climb: "climb", sprint: "sprint" };
+export const POSITION_LABELS = { seated: "Seated", standing: "Standing" };
+
+const CLIMB_RPM_PER_GEAR = 2;
+const STANDING_RPM_DROP = 5;
+const CLIMB_MIN_RPM = 50;
+
+const PHASE_TYPE = { warmup: "easy", recovery: "easy", cooldown: "easy", endurance: "flat", tempo: "flat", climb: "climb", sprint: "sprint" };
 
 export function rideType(track) {
   if (track.intervals) return "intervals";
@@ -38,7 +46,8 @@ export function gearSteps(track, base) {
   const [lo, hi] = track.gear;
   const fit = (g) => Math.min(hi, Math.max(lo, clampGear(g)));
   const steps = [{ atSec: 0, gear: lo }];
-  for (const cue of track.cues ?? []) {
+  const until = track.intervals?.startSec ?? Infinity;
+  for (const cue of (track.cues ?? []).filter((c) => c.atSec < until)) {
     const current = steps.at(-1).gear;
     const next = gearFromCue(cue.text, current, base);
     if (next == null) continue;
@@ -78,4 +87,40 @@ export function nextGearChange(steps, sec) {
   const i = steps.findIndex((s) => s.atSec > sec);
   if (i < 0) return null;
   return { index: i, inSec: steps[i].atSec - sec, from: steps[i - 1].gear, to: steps[i].gear };
+}
+
+function positionAt(standing, sec) {
+  return standing.some((s) => sec >= s.startSec && sec < s.endSec) ? "standing" : "seated";
+}
+
+function climbCadence([lo, hi], gearsUp, standing) {
+  const want = CLIMB_RPM_PER_GEAR * Math.max(0, gearsUp) + (standing ? STANDING_RPM_DROP : 0);
+  const drop = Math.max(0, Math.min(want, lo - CLIMB_MIN_RPM));
+  return [lo - drop, hi - drop];
+}
+
+function climbTargets(track, steps, sec) {
+  const position = positionAt(track.standing, sec);
+  const gearsUp = steps[stepAt(steps, sec)].gear - steps[0].gear;
+  const cadence = climbCadence(track.cadence, gearsUp, position === "standing");
+  return { cadence, gear: track.gear, steps, period: null, position };
+}
+
+const EASY_CADENCE = [60, 95];
+
+function easyCadence([lo, hi]) {
+  return [Math.min(lo, EASY_CADENCE[0]), Math.max(hi, EASY_CADENCE[1])];
+}
+
+export function targetsAt(track, steps, sec, base) {
+  if (Array.isArray(track.standing)) return climbTargets(track, steps, sec);
+  const now = track.intervals ? intervalAt(track.intervals, sec) : null;
+  const leftMs = now?.phase === "done" ? track.durationMs - sec * 1000 : now?.remaining * 1000;
+  const period = now ? { key: `${now.phase}:${now.round}`, leftMs } : null;
+  if (!now && track.phase === "recovery") return { cadence: easyCadence(track.cadence), gear: track.gear, steps, period, easy: true };
+  if (!now || now.phase === "work") return { cadence: track.cadence, gear: track.gear, steps, period };
+  const cadence = easyCadence(PHASES.recovery.cadence);
+  if (now.phase === "rest" && track.intervals.restSec < SHORT_REST_SEC) return { cadence, gear: track.gear, steps, period, easy: true };
+  const gear = toGears(PHASES.recovery.gear, base);
+  return { cadence, gear, steps: [{ atSec: 0, gear: gear[0] }], period, easy: true };
 }

@@ -1,16 +1,18 @@
-import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, nextCue, rideFromFile, totalMs } from "./ride.js";
-import { generateRide } from "./ai.js";
+import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, keepLastRide, lastRide, nextCue, rideFromFile, rideToFile, shuffle, totalMs, trimToLength } from "./ride.js";
+import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
-import { recordedFile } from "./voice.js";
+import { cueTexts, recordInBatches, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
-import { isFresh, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
+import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
+import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
-import { beepFor, intervalAt } from "./intervals.js";
-import { TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText } from "./targets.js";
-import { DEFAULT_FTP, ZONES, ftpPct, workKj, zoneIndex } from "./metrics.js";
-import { ZONE_COLORS, cadenceDial, powerDial, recentGraph } from "./dials.js";
-import { rideRecord, saveRide } from "./history.js";
+import { startSignalLog } from "./signal.js";
+import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
+import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
+import { DEFAULT_FTP, DEFAULT_MAX_HR, HR_ZONES, ZONES, ftpPct, hrZoneIndex, parseMaxHr, workKj, zoneIndex } from "./metrics.js";
+import { HR_ZONE_COLORS, ZONE_COLORS, cadenceDial, hrBar, powerDial, recentGraph } from "./dials.js";
+import { copyMissingRides, dropFields, dropLog, fetchRideIndex, listRides, logFinish, logPause, logReading, logRestart, postRideFile, rideRecord, rideSample, saveFinished, saveRide } from "./history.js";
 
 const $ = (id) => document.getElementById(id);
 const typeColor = (track) => `var(--${rideType(track)})`;
@@ -29,12 +31,21 @@ const state = {
   positionMs: 0,
   bike: null,
   reading: null,
+  hrSlot: heartRateSlot(),
+  hr: null,
+  signal: null,
+  building: false,
   nudge: emptyNudgeState(),
   ivPrev: null,
   beepCtx: null,
   steps: [],
   record: null,
+  rideClock: null,
+  drops: dropLog(),
+  paused: false,
   finished: false,
+  openrouterFromEnv: false,
+  voiceFromEnv: false,
 };
 
 const prefs = {
@@ -71,10 +82,17 @@ function bindSetup() {
     e.target.value = clampGear(Number(e.target.value) || DEFAULT_BASE);
     prefs.set("base_gear", e.target.value);
   });
+  $("length").value = prefs.get("length", "40");
+  $("length").addEventListener("change", (e) => prefs.set("length", e.target.value));
   $("or-key").value = prefs.get("or_key");
   $("or-key").addEventListener("change", (e) => prefs.set("or_key", e.target.value.trim()));
-  $("model").value = prefs.get("or_model", "openai/gpt-5.4-mini");
-  $("model").addEventListener("change", (e) => prefs.set("or_model", e.target.value.trim()));
+  const savedModel = prefs.get("or_model");
+  const models = [...$("model").options].map((o) => o.value);
+  $("model").value = models.includes(savedModel) && prefs.get("or_model_picked") === "1" ? savedModel : DEFAULT_MODEL;
+  $("model").addEventListener("change", (e) => {
+    prefs.set("or_model", e.target.value);
+    prefs.set("or_model_picked", "1");
+  });
   $("use-ai").checked = prefs.get("use_ai") === "1";
   $("ai-opts").classList.toggle("hidden", !$("use-ai").checked);
   $("use-ai").addEventListener("change", (e) => {
@@ -119,6 +137,7 @@ function bindSetup() {
   $("load-ride").addEventListener("click", loadSavedRide);
   $("export-library").addEventListener("click", exportLibrary);
   $("save-playlist").addEventListener("click", savePlaylist);
+  $("save-class").addEventListener("click", () => storeRide(state.ride, $("class-name").value.trim()));
   $("start").addEventListener("click", startRide);
   $("pause").addEventListener("click", togglePause);
   $("next").addEventListener("click", () => state.transport?.next());
@@ -131,12 +150,33 @@ function bindSetup() {
     e.target.value = ftp();
     renderLive();
   });
-  $("test-voice").addEventListener("click", () => enqueue({ id: "test", text: "Let's ride. Cadence ninety, flat road plus two." }));
+  showMaxHr();
+  $("max-hr").addEventListener("change", (e) => {
+    prefs.set("max_hr", String(parseMaxHr(e.target.value) ?? ""));
+    showMaxHr();
+    renderLive();
+  });
+  $("test-voice").addEventListener("click", () => enqueue({ id: "test", text: testLine() }));
+}
+
+const TEST_LINE = "Let's ride. Cadence ninety, flat road plus two.";
+
+function testLine() {
+  return state.ride?.tracks[0]?.cues[0]?.text ?? TEST_LINE;
 }
 
 function ftp() {
   const v = Number(prefs.get("ftp"));
   return v >= 50 && v <= 600 ? v : DEFAULT_FTP;
+}
+
+function maxHr() {
+  return parseMaxHr(prefs.get("max_hr")) ?? DEFAULT_MAX_HR;
+}
+
+function showMaxHr() {
+  $("max-hr").value = parseMaxHr(prefs.get("max_hr")) ?? "";
+  $("max-hr-hint").classList.toggle("hidden", parseMaxHr(prefs.get("max_hr")) != null);
 }
 
 function setRiding(on) {
@@ -155,6 +195,11 @@ function fillVoices() {
 async function loadConfig() {
   try {
     const cfg = await (await fetch("/config.json")).json();
+    state.openrouterFromEnv = Boolean(cfg.openrouterFromEnv);
+    state.voiceFromEnv = Boolean(cfg.voiceFromEnv);
+    if (state.voiceFromEnv) recordRideVoice({ tracks: [] });
+    $("or-key-row").classList.toggle("hidden", state.openrouterFromEnv);
+    $("or-key-source").classList.toggle("hidden", !state.openrouterFromEnv);
     if (!cfg.spotifyClientId) return;
     spotify.setClientId(cfg.spotifyClientId);
     $("client-id").value = cfg.spotifyClientId;
@@ -199,7 +244,32 @@ async function loadTracks() {
   if (!id) throw new Error("Connect Spotify and pick a playlist first, or switch to Demo beat.");
   const tracks = await spotify.playlistTracks(id);
   if (!tracks.length) throw new Error("That playlist has no playable tracks.");
-  return tracks;
+  return shuffle(tracks);
+}
+
+function buildStatus(text, { done = false, pct = null } = {}) {
+  $("build-status").classList.toggle("hidden", !text);
+  $("build-text").textContent = text ?? "";
+  $("build-spinner").classList.toggle("hidden", done);
+  $("build-bar").classList.toggle("hidden", pct == null);
+  $("build-bar").firstElementChild.style.width = `${pct ?? 0}%`;
+}
+
+async function withTimer(text, work) {
+  const started = Date.now();
+  const show = () => buildStatus(`${text} ${Math.round((Date.now() - started) / 1000)} s`);
+  show();
+  const timer = setInterval(show, 1000);
+  try {
+    return await work;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+async function planRide(tracks, opts, apiKey) {
+  if (!$("use-ai").checked) return fallbackRide(tracks, opts);
+  return withTimer(`AI is planning ${tracks.length} songs and writing the cues. This is the slow part:`, generateRide(tracks, opts, { apiKey, model: $("model").value }));
 }
 
 async function buildRide() {
@@ -208,7 +278,9 @@ async function buildRide() {
   $("generate").textContent = "Building…";
   try {
     stopRide();
-    const tracks = await loadTracks();
+    state.building = true;
+    buildStatus(source() === "demo" ? "Building your ride…" : "Reading your Spotify playlist…");
+    const tracks = trimToLength(await loadTracks(), Number($("length").value));
     const opts = {
       style: $("style").value,
       intensity: Number($("intensity").value),
@@ -216,22 +288,41 @@ async function buildRide() {
       baseGear: clampGear(Number($("base-gear").value) || DEFAULT_BASE),
     };
     const key = $("or-key").value.trim();
-    if ($("use-ai").checked && !key) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
-    useRide(
-      $("use-ai").checked
-        ? await generateRide(tracks, opts, { apiKey: key, model: $("model").value.trim() })
-        : fallbackRide(tracks, opts),
-    );
+    if ($("use-ai").checked && !key && !state.openrouterFromEnv) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
+    const ride = await planRide(tracks, opts, key);
+    state.building = false;
+    useRide(ride, "Your ride is ready.");
+    if (isSavable(ride)) await storeRide(ride, $("class-name").value);
   } catch (err) {
+    buildStatus(null);
     showError("gen-error", err);
   } finally {
+    state.building = false;
     $("generate").disabled = false;
     $("generate").textContent = "Build ride";
   }
 }
 
-function useRide(ride) {
+function reopenLastRide() {
+  const ride = state.ride ? null : lastRide(localStorage);
+  if (!ride) return;
+  useRide(ride);
+  $("save-result").textContent = "This is the last ride you had open.";
+}
+
+function isSavable(ride) {
+  return ride.source !== "curated" && ride.tracks.every((t) => t.uri.startsWith("spotify:track:"));
+}
+
+function defaultClassName(ride) {
+  const built = new Date().toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return `${ride.title}, ${built}`;
+}
+
+function useRide(ride, status = null) {
   state.ride = ride;
+  if (!state.building) buildStatus(status, { done: true });
+  keepLastRide(localStorage, ride);
   state.steps = ride.tracks.map((t) => gearSteps(t, ride.baseGear));
   state.fired = new Set();
   state.trackIndex = 0;
@@ -242,6 +333,74 @@ function useRide(ride) {
   $("start").disabled = false;
   $("save-playlist").classList.toggle("hidden", !spotify.isLoggedIn() || !ride.tracks.every((t) => t.uri.startsWith("spotify:")));
   $("save-result").textContent = "";
+  $("save-class-row").classList.toggle("hidden", !isSavable(ride));
+  $("save-class").textContent = ride.file ? "Rename" : "Save class";
+  $("save-class").disabled = false;
+  $("class-name").value = ride.savedAs ?? defaultClassName(ride);
+  recordRideVoice(ride);
+}
+
+async function postVoiceLines(texts) {
+  const res = await fetch("/api/voice", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texts }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  state.voiceManifest = (await res.json()).manifest;
+}
+
+const missingLines = (ride) => [...new Set([TEST_LINE, ...cueTexts([ride])])].filter((t) => !recordedFile(state.voiceManifest, t));
+
+async function recordRideVoice(ride) {
+  if (!state.voiceFromEnv) return;
+  const showing = () => state.ride === ride && !state.building;
+  const onProgress = (done, total) => {
+    if (!showing()) return;
+    const pct = Math.round((done / total) * 100);
+    buildStatus(`Your ride is ready. Recording the coach's voice: ${done} of ${total} lines (${pct}%). Start now and the browser voice reads any that aren't done.`, { pct });
+  };
+  let recorded = 0;
+  try {
+    for (let pass = 0; pass < 2; pass++) {
+      const missing = missingLines(ride);
+      if (!missing.length) break;
+      await recordInBatches(missing, { post: postVoiceLines, onProgress });
+      recorded += missing.length;
+    }
+    if (!recorded) return;
+    await loadVoiceManifest();
+    if (showing()) buildStatus(`Your ride is ready, with ${recorded} new voice lines recorded.`, { done: true });
+  } catch (err) {
+    if (showing()) buildStatus("Your ride is ready. The browser voice will read the lines that didn't record.", { done: true });
+    $("recorded-status").textContent = `Couldn't record this ride's cues with ElevenLabs: ${err.message ?? err}`;
+  }
+}
+
+async function storeRide(ride, title) {
+  showError("play-error", null);
+  $("save-class").disabled = true;
+  try {
+    const res = await fetch(ride.file ? "/api/rides/rename" : "/api/rides", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ride.file ? { file: ride.file, title } : rideToFile(ride, title)),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const entry = await res.json();
+    ride.file = entry.file;
+    ride.savedAs = entry.title;
+    await loadSavedRides();
+    if (state.ride !== ride) return;
+    keepLastRide(localStorage, ride);
+    $("saved-ride").value = entry.file;
+    $("save-class").textContent = "Rename";
+    $("save-result").textContent = `Saved as "${entry.title}". It's in Ride a saved class.`;
+  } catch (err) {
+    showError("play-error", `Couldn't save the class: ${err.message ?? err}`);
+  } finally {
+    $("save-class").disabled = false;
+  }
 }
 
 async function loadSavedRides() {
@@ -346,7 +505,11 @@ async function startRide() {
     state.positionMs = 0;
     state.ivPrev = null;
     state.finished = false;
-    state.record = rideRecord(state.ride, { ftp: ftp(), baseGear: state.ride.baseGear, startedAt: Date.now(), steps: state.steps });
+    state.rideClock = null;
+    state.drops = dropLog();
+    state.paused = false;
+    state.bike?.resetBackoff?.();
+    state.record = rideRecord(state.ride, { ftp: ftp(), maxHr: maxHr(), baseGear: state.ride.baseGear, startedAt: Date.now(), steps: state.steps });
     state.beepCtx ??= new AudioContext();
     await state.beepCtx.resume();
     state.transport = await makeTransport();
@@ -354,6 +517,7 @@ async function startRide() {
     await state.transport.start(state.ride);
     await state.transport.setVolume(state.transport.volume);
     state.loop = setInterval(tickRide, 250);
+    state.signal?.add("ride_start", { note: state.record.id });
     $("pause").disabled = false;
     $("next").disabled = false;
     $("finish").disabled = false;
@@ -397,9 +561,13 @@ async function tickRide() {
   if (!s) return;
   const index = findTrackIndex(state.ride, s.uris, state.trackIndex);
   if (index < 0) return;
-  if (index !== state.trackIndex) state.nudge = { ...emptyNudgeState(), lastNudgeAt: state.nudge.lastNudgeAt };
+  if (index !== state.trackIndex) state.nudge = { ...emptyNudgeState(), lastNudgeAt: state.nudge.lastNudgeAt, count: state.nudge.count };
   state.trackIndex = index;
   state.positionMs = s.positionMs;
+  state.rideClock = { t: rideElapsed(index, s.positionMs), at: Date.now() };
+  if (state.paused && !s.paused) state.bike?.resetBackoff?.();
+  state.paused = s.paused;
+  if (s.paused) state.drops = logPause(state.drops);
   if (!s.paused) {
     dueCues(state.ride, index, s.positionMs, state.fired).forEach((cue) => {
       state.fired.add(cue.id);
@@ -426,14 +594,17 @@ function recordSample(index, positionMs) {
   const prev = rec.samples.at(-1);
   if (prev && t - prev.t < SAMPLE_MS) return;
   rec.distanceUnit ??= r.distanceUnit;
-  rec.samples.push({ t, i: index, s: Math.round(positionMs / 1000), g: r.gear ?? null, c: r.cadence ?? null, p: r.power ?? null, h: r.heartRate ?? null, d: r.distance ?? null });
+  rec.samples.push(rideSample({ t, index, positionMs, reading: r, heartRate: heartRateNow(isFresh)?.bpm }));
 }
 
-function finishRide() {
+async function finishRide() {
   if (state.finished || !state.record) return;
   state.finished = true;
   const rec = state.record;
+  Object.assign(rec, dropFields(logFinish(state.drops, Date.now())));
+  rec.maxHr = maxHr();
   stopRide();
+  state.signal?.add("ride_finish", { note: rec.id });
   $("finish").disabled = true;
   $("pause").disabled = true;
   $("next").disabled = true;
@@ -441,12 +612,21 @@ function finishRide() {
     showError("play-error", "Ride finished. No bike data was recorded, so there is nothing to review.");
     return;
   }
-  try {
-    saveRide(localStorage, rec);
-    location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
-  } catch (err) {
-    showError("play-error", `Couldn't save the ride for review: ${err.message ?? err}`);
+  const saved = await saveFinished(rec, { saveLocal: (r) => saveRide(localStorage, r), saveFile: postRideFile });
+  if (!saved.review) {
+    showError("play-error", `Couldn't save the ride for review: ${saved.error}`);
+    return;
   }
+  await state.signal?.flush();
+  location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
+}
+
+async function copyRidesToFiles() {
+  const index = await fetchRideIndex();
+  if (!index) return;
+  const { failed, rejected } = await copyMissingRides(listRides(localStorage), index, postRideFile);
+  if (rejected.length) console.warn(`The server refused ${rejected.length} saved rides. They stay in this browser only; see Review.`);
+  if (failed) console.warn(`Couldn't reach the server to copy ${failed} saved rides. They stay in this browser and are tried again next time.`);
 }
 
 async function loadVoiceManifest() {
@@ -464,6 +644,7 @@ async function loadVoiceManifest() {
 }
 
 async function sayCue(text) {
+  state.signal?.add("say", { note: text });
   const file = $("use-recorded").checked ? recordedFile(state.voiceManifest, text) : null;
   if (file) {
     try {
@@ -503,13 +684,13 @@ function renderInterval(track, s) {
   const now = intervalAt(track.intervals, s.positionMs / 1000);
   if (!s.paused) beep(beepFor(state.ivPrev, now));
   state.ivPrev = now;
-  const labels = { before: "Get ready", work: "Work", rest: "Rest", done: "Done" };
+  const labels = intervalLabels(track.intervals);
   const left = formatDuration(track.durationMs - s.positionMs);
   $("countdown").classList.toggle("rest", now.phase === "rest" || now.phase === "before");
   setCountdown({
     label: labels[now.phase],
     big: now.phase === "done" ? "✓" : String(Math.ceil(now.remaining)),
-    sub: now.phase === "done" ? `${now.rounds} rounds complete` : `Round ${now.round} of ${now.rounds}${now.phase === "work" ? " · rest next" : ""}`,
+    sub: now.phase === "done" ? `${now.rounds} rounds complete` : `Round ${now.round} of ${now.rounds}${now.phase === "work" ? ` · ${labels.rest.toLowerCase()} next` : ""}`,
     dots: Array.from({ length: now.rounds }, (_, i) => {
       const r = i + 1;
       return now.phase === "done" || r < now.round ? "done" : r === now.round && now.phase !== "before" ? "now" : "";
@@ -556,9 +737,11 @@ function renderSongCountdown(track, index, pos) {
 
 function checkNudge(index, positionMs) {
   if (!$("nudges").checked || !isFresh(state.reading)) return;
+  const now = momentTargets(index, positionMs / 1000);
   const out = nextNudge(state.nudge, {
     reading: state.reading,
-    track: state.ride.tracks[index],
+    track: now,
+    period: now.period,
     positionMs,
     now: Date.now(),
   });
@@ -595,7 +778,14 @@ async function reconnectSavedBike() {
 }
 
 async function useKeiser(device) {
-  state.bike = await watchKeiser(device, { onReading, onStatus: bikeStatus });
+  const log = startSignalLog();
+  try {
+    state.bike = await watchKeiser(device, { onReading, onStatus: bikeStatus, onRestart: onBikeRestart, onSignal: log.add });
+  } catch (err) {
+    log.stop();
+    throw err;
+  }
+  state.signal = log;
   prefs.set("bike_id", device.id);
   $("bike-disconnect").classList.remove("hidden");
   $("bike-other").classList.remove("hidden");
@@ -620,6 +810,8 @@ async function startBike(kind) {
 
 function stopBike() {
   state.bike?.disconnect();
+  state.signal?.stop();
+  state.signal = null;
   state.bike = null;
   state.reading = null;
   $("bike-disconnect").classList.add("hidden");
@@ -628,42 +820,116 @@ function stopBike() {
   renderLive();
 }
 
+const hrStatus = (msg) => ($("hr-status").textContent = msg);
+
+function bindHeartRate() {
+  $("hr-connect").addEventListener("click", () => startHeartRate("device"));
+  $("hr-sim").addEventListener("click", () => startHeartRate("sim"));
+  $("hr-disconnect").addEventListener("click", stopHeartRate);
+  reconnectSavedHeartRate();
+}
+
+async function reconnectSavedHeartRate() {
+  const id = prefs.get("hr_id");
+  if (!id) return;
+  try {
+    await useHeartRateDevice(() => savedHeartRateDevice(id));
+  } catch {
+    hrStatus("Couldn't reach your heart rate monitor. Turn on its broadcast, then click Connect heart rate.");
+  }
+}
+
+async function useHeartRateDevice(findDevice) {
+  const conn = await state.hrSlot.start(async (live) => {
+    const device = await findDevice();
+    return device ? connectHeartRate(device, { onReading: live(onHeartRate), onStatus: live(hrStatus) }) : null;
+  });
+  if (!conn) return;
+  prefs.set("hr_id", conn.id);
+  $("hr-disconnect").classList.remove("hidden");
+}
+
+async function startHeartRate(kind) {
+  stopHeartRate();
+  try {
+    if (kind === "sim") {
+      await state.hrSlot.start(async (live) => simulatedHeartRate({ getTarget: currentTarget, onReading: live(onHeartRate) }));
+      hrStatus("Simulated HR: climbs with the target gear and cadence.");
+      $("hr-disconnect").classList.remove("hidden");
+      return;
+    }
+    hrStatus("Pick your watch or strap. On a Garmin, turn on Broadcast Heart Rate first.");
+    await useHeartRateDevice(pickHeartRateDevice);
+  } catch (err) {
+    hrStatus(err.name === "NotFoundError" ? "No heart rate monitor picked." : String(err.message ?? err));
+  }
+}
+
+function stopHeartRate() {
+  state.hrSlot.stop();
+  state.hr = null;
+  $("hr-disconnect").classList.add("hidden");
+  hrStatus("A Garmin watch with Broadcast Heart Rate on, or a chest strap. It wins over the bike's heart rate.");
+  renderLive();
+}
+
+function onHeartRate(reading) {
+  state.signal?.add("hr", { hr: reading.heartRate });
+  state.hr = reading;
+  renderLive();
+}
+
+function heartRateNow(fresh) {
+  return pickHeartRate({ hr: state.hrSlot.current ? state.hr : null, bike: state.bike ? state.reading : null }, Date.now(), fresh);
+}
+
+function momentTargets(index, sec) {
+  return targetsAt(state.ride.tracks[index], state.steps[index], sec, state.ride.baseGear);
+}
+
 function currentTarget() {
   const track = state.ride?.tracks[state.trackIndex];
   if (!track || !state.transport) return null;
-  const steps = state.steps[state.trackIndex];
-  const gear = steps.length > 1 ? steps[stepAt(steps, state.positionMs / 1000)].gear : track.gear[0];
-  return { cadence: track.cadence, gear: [gear, track.gear[1]], positionMs: state.positionMs };
+  const sec = state.positionMs / 1000;
+  const { cadence, gear: range, steps } = momentTargets(state.trackIndex, sec);
+  const gear = steps.length > 1 ? steps[stepAt(steps, sec)].gear : range[0];
+  return { cadence, gear: [gear, range[1]], positionMs: state.positionMs };
+}
+
+function onBikeRestart({ why }) {
+  state.drops = logRestart(state.drops, why);
 }
 
 function onReading(reading) {
   state.reading = reading;
+  state.drops = logReading(state.drops, reading, { clock: state.rideClock, running: !!state.transport && !state.finished && !state.paused });
   renderLive();
 }
 
 function renderLive() {
   const r = state.bike ? state.reading : null;
-  const fresh = isFresh(r);
+  const fresh = isShowable(r);
   const index = state.trackIndex;
   const track = state.ride?.tracks[index];
   const riding = !!state.transport;
-  $("ride-screen").classList.toggle("stale", !!state.bike && !fresh);
+  $("ride-screen").classList.toggle("stale", !!state.bike && !isFresh(r));
   $("bike-hint").classList.toggle("hidden", !!state.bike);
   const cadence = fresh ? r.cadence : null;
   const power = fresh ? r.power : null;
+  const sec = riding ? state.positionMs / 1000 : 0;
+  const now = track ? momentTargets(index, sec) : null;
   $("cadence").textContent = cadence ?? "--";
-  $("cad-dial").innerHTML = cadenceDial(cadence, track?.cadence);
-  $("cad-target").textContent = track ? `rpm · target ${track.cadence[0]}–${track.cadence[1]}` : "rpm";
-  const cad = r && track && riding ? targetStatus(r, track).cadence : null;
+  $("cad-dial").innerHTML = cadenceDial(cadence, now?.cadence);
+  $("cad-target").textContent = now ? `rpm · target ${now.cadence[0]}–${now.cadence[1]}` : "rpm";
+  const cad = r && now && riding ? targetStatus(r, now).cadence : null;
   setState("cad-state", cad && fresh ? (cad === "ok" ? ["ok", "✓ on target"] : ["off", cad === "low" ? "↑ pick it up" : "↓ ease off"]) : null);
 
-  const sec = state.positionMs / 1000;
-  const steps = state.steps[index];
   $("gear").textContent = fresh ? (r.gear ?? "--") : "--";
-  $("gear-target").textContent = track ? targetGearText(track, steps, riding ? sec : 0) : "--";
+  $("gear-target").textContent = now ? targetGearText(now, now.steps, sec) : "--";
   $("gear-target").classList.toggle("range", $("gear-target").textContent.includes("–"));
-  const diff = track && fresh && riding ? gearDiff(r.gear, track, steps, sec) : null;
+  const diff = now && fresh && riding ? gearDiff(r.gear, now, now.steps, sec) : null;
   setState("gear-state", diff == null ? null : diff === 0 ? ["ok", "✓ on target"] : diff < 0 ? ["off", `↑ bump ${-diff}`] : ["off", `↓ back off ${diff}`]);
+  $("position").textContent = POSITION_LABELS[now?.position] ?? "";
 
   const f = ftp();
   $("power").textContent = power ?? "--";
@@ -673,10 +939,29 @@ function renderLive() {
   $("zone-name").textContent = zi == null ? "" : `Zone ${zi + 1} · ${ZONES[zi].name}`;
   $("zone-name").style.color = zi == null ? "" : ZONE_COLORS[zi];
 
-  $("hr").textContent = fresh && r.heartRate ? r.heartRate : "--";
+  const hr = heartRateNow(isShowable);
+  $("hr").textContent = hr?.bpm ?? "--";
+  $("hr-source").textContent = hr?.source ?? "";
+  renderHeartRateZone(hr?.bpm ?? null);
   const samples = state.record?.samples ?? [];
   $("kj").textContent = workKj(samples);
-  $("graph").innerHTML = state.ride && riding ? recentGraph(samples, rideElapsed(index, state.positionMs), f) : "";
+  const nowT = state.ride && riding ? rideElapsed(index, state.positionMs) : null;
+  const graph = nowT == null ? { svg: "", hrRuns: 0 } : recentGraph(samples, nowT, f, maxHr());
+  $("graph").innerHTML = graph.svg;
+  $("hr-legend").classList.toggle("hidden", !graph.hrRuns);
+  $("graph").setAttribute("aria-label", graph.hrRuns ? "Power, cadence and heart rate over the last five minutes" : "Power and cadence over the last five minutes");
+}
+
+function renderHeartRateZone(bpm) {
+  const zone = bpm == null ? null : hrZoneIndex(bpm, maxHr());
+  const color = zone == null ? "" : HR_ZONE_COLORS[zone];
+  $("hr-zone").textContent = zone == null ? "" : `Zone ${zone + 1} · ${HR_ZONES[zone].name}`;
+  $("hr-zone").style.color = color;
+  $("hr-meter").classList.toggle("hidden", zone == null);
+  $("hr-bar").innerHTML = hrBar(bpm, maxHr());
+  $("hr-bar-bpm").textContent = bpm ?? "--";
+  $("hr-bar-zone").textContent = zone == null ? "" : `Z${zone + 1}`;
+  $("hr-bar-zone").style.color = color;
 }
 
 function setState(id, value) {
@@ -816,8 +1101,12 @@ function markFired() {
 
 bindSetup();
 bindBike();
+bindHeartRate();
 loadSavedRides();
-loadVoiceManifest();
+copyRidesToFiles();
 fillVoices();
 speechSynthesis.addEventListener("voiceschanged", fillVoices);
-loadConfig().then(initSpotify);
+loadVoiceManifest()
+  .then(loadConfig)
+  .then(reopenLastRide)
+  .then(initSpotify);
