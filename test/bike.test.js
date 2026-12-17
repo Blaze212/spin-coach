@@ -213,21 +213,21 @@ function fakeKeiser() {
     advert({ idle = false } = {}) {
       const full = hex(DOCS_EXAMPLE);
       if (idle) full.set([0, 0], 6), full.set([0, 0], 10);
-      const event = Object.assign(new Event("advertisementreceived"), { manufacturerData: new Map([[KEISER_COMPANY_ID, new DataView(full.buffer, 2)]]) });
+      const event = Object.assign(new Event("advertisementreceived"), { rssi: -61, manufacturerData: new Map([[KEISER_COMPANY_ID, new DataView(full.buffer, 2)]]) });
       device.dispatchEvent(event);
     },
   });
   return device;
 }
 
-async function startWatch(t) {
+async function startWatch(t, extra = {}) {
   t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 1_000_000 });
   globalThis.window = Object.assign(new EventTarget(), { BluetoothDevice: { prototype: { watchAdvertisements() {} } } });
   globalThis.document = Object.assign(new EventTarget(), { hidden: false });
   const device = fakeKeiser();
   const restarts = [];
   const readings = [];
-  const conn = await watchKeiser(device, { onReading: (r) => readings.push(r), onStatus: () => {}, onRestart: (r) => restarts.push(r) });
+  const conn = await watchKeiser(device, { onReading: (r) => readings.push(r), onStatus: () => {}, onRestart: (r) => restarts.push(r), ...extra });
   t.after(() => conn.disconnect());
   const tick = async (ms) => {
     for (let i = 0; i < ms / 1000; i++) {
@@ -362,4 +362,31 @@ test("a ride logs the gap from the last reading to the next, with the restart th
   device.advert();
   feed();
   assert.deepEqual(dropFields(log).drops, [{ t: 32_000, sec: 9, why: "quiet" }]);
+});
+
+test("watchKeiser reports every raw broadcast, the ones it can't read, and each restart", async (t) => {
+  const events = [];
+  const { device, tick } = await startWatch(t, { onSignal: (event, fields) => events.push({ event, ...fields }) });
+  assert.deepEqual(events.map((e) => [e.event, e.why]), [["watch_start", "connect"], ["watch_ready", undefined]]);
+  device.advert();
+  const advert = events.at(-1);
+  assert.equal(advert.event, "advert");
+  assert.equal(advert.rssi, -61);
+  assert.equal(advert.bytes, DOCS_EXAMPLE.replace(/[^0-9a-f]/gi, "").toLowerCase().slice(4));
+  assert.ok(advert.cadence > 0);
+  device.dispatchEvent(Object.assign(new Event("advertisementreceived"), { manufacturerData: new Map([[KEISER_COMPANY_ID, new DataView(new ArrayBuffer(3))]]) }));
+  assert.equal(events.at(-1).note, "unreadable");
+  device.dispatchEvent(Object.assign(new Event("advertisementreceived"), { manufacturerData: new Map() }));
+  assert.equal(events.at(-1).note, "no Keiser data");
+  device.watchingAdvertisements = false;
+  await tick(1000);
+  assert.deepEqual(events.slice(-2).map((e) => [e.event, e.why]), [["watch_start", "stopped"], ["watch_ready", undefined]]);
+  window.dispatchEvent(new Event("blur"));
+  assert.equal(events.at(-1).event, "blur");
+});
+
+test("a recorder that throws never costs a reading", async (t) => {
+  const { device, readings } = await startWatch(t, { onSignal: () => { throw new Error("log broke"); } });
+  device.advert();
+  assert.equal(readings.length, 1);
 });

@@ -7,6 +7,7 @@ import { DEFAULT_BASE, clampGear } from "./gears.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
 import { emptyNudgeState, nextNudge, targetStatus } from "./nudges.js";
+import { startSignalLog } from "./signal.js";
 import { beepFor, intervalAt, intervalLabels } from "./intervals.js";
 import { POSITION_LABELS, TYPES, gearDiff, gearSteps, nextGearChange, rideType, stepAt, targetGearText, targetsAt } from "./targets.js";
 import { DEFAULT_FTP, DEFAULT_MAX_HR, HR_ZONES, ZONES, ftpPct, hrZoneIndex, parseMaxHr, workKj, zoneIndex } from "./metrics.js";
@@ -32,6 +33,7 @@ const state = {
   reading: null,
   hrSlot: heartRateSlot(),
   hr: null,
+  signal: null,
   nudge: emptyNudgeState(),
   ivPrev: null,
   beepCtx: null,
@@ -467,6 +469,7 @@ async function startRide() {
     await state.transport.start(state.ride);
     await state.transport.setVolume(state.transport.volume);
     state.loop = setInterval(tickRide, 250);
+    state.signal?.add("ride_start", { note: state.record.id });
     $("pause").disabled = false;
     $("next").disabled = false;
     $("finish").disabled = false;
@@ -553,6 +556,7 @@ async function finishRide() {
   Object.assign(rec, dropFields(logFinish(state.drops, Date.now())));
   rec.maxHr = maxHr();
   stopRide();
+  state.signal?.add("ride_finish", { note: rec.id });
   $("finish").disabled = true;
   $("pause").disabled = true;
   $("next").disabled = true;
@@ -565,6 +569,7 @@ async function finishRide() {
     showError("play-error", `Couldn't save the ride for review: ${saved.error}`);
     return;
   }
+  await state.signal?.flush();
   location.href = `review.html?id=${encodeURIComponent(rec.id)}`;
 }
 
@@ -591,6 +596,7 @@ async function loadVoiceManifest() {
 }
 
 async function sayCue(text) {
+  state.signal?.add("say", { note: text });
   const file = $("use-recorded").checked ? recordedFile(state.voiceManifest, text) : null;
   if (file) {
     try {
@@ -724,7 +730,14 @@ async function reconnectSavedBike() {
 }
 
 async function useKeiser(device) {
-  state.bike = await watchKeiser(device, { onReading, onStatus: bikeStatus, onRestart: onBikeRestart });
+  const log = startSignalLog();
+  try {
+    state.bike = await watchKeiser(device, { onReading, onStatus: bikeStatus, onRestart: onBikeRestart, onSignal: log.add });
+  } catch (err) {
+    log.stop();
+    throw err;
+  }
+  state.signal = log;
   prefs.set("bike_id", device.id);
   $("bike-disconnect").classList.remove("hidden");
   $("bike-other").classList.remove("hidden");
@@ -749,6 +762,8 @@ async function startBike(kind) {
 
 function stopBike() {
   state.bike?.disconnect();
+  state.signal?.stop();
+  state.signal = null;
   state.bike = null;
   state.reading = null;
   $("bike-disconnect").classList.add("hidden");
@@ -811,6 +826,7 @@ function stopHeartRate() {
 }
 
 function onHeartRate(reading) {
+  state.signal?.add("hr", { hr: reading.heartRate });
   state.hr = reading;
   renderLive();
 }

@@ -1,3 +1,5 @@
+import { hexBytes } from "./signal.js";
+
 export const KEISER_COMPANY_ID = 0x0102;
 const MIN_LENGTH = 19;
 export const STALE_MS = 3000;
@@ -94,7 +96,7 @@ export async function savedKeiser(id) {
   return findDevice(await navigator.bluetooth.getDevices(), id);
 }
 
-export async function watchKeiser(device, { onReading, onStatus, onRestart = () => {} }) {
+export async function watchKeiser(device, { onReading, onStatus, onRestart = () => {}, onSignal = () => {} }) {
   assertWatchSupport();
   const name = device.name ?? "Keiser M3";
   let abort = null;
@@ -105,22 +107,34 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
   let restarts = 0;
   let quietRestarts = 0;
 
+  const note = (event, fields) => {
+    try {
+      onSignal(event, fields);
+    } catch {
+      /* recording must never cost a reading */
+    }
+  };
+
   const onAdvert = (event) => {
     const data = event.manufacturerData.get(KEISER_COMPANY_ID);
-    if (!data) return;
+    const raw = { rssi: event.rssi, tx: event.txPower };
+    if (!data) return note("advert", { ...raw, note: "no Keiser data" });
     const reading = parseKeiser(withCompanyPrefix(data));
-    if (!reading) return;
+    if (!reading) return note("advert", { ...raw, bytes: hexBytes(data), note: "unreadable" });
+    note("advert", { ...raw, bytes: hexBytes(data), cadence: reading.cadence, power: reading.power, gear: reading.gear });
     lastAt = Date.now();
     pedalling = isPedalling(reading);
     quietRestarts = 0;
     onReading({ ...reading, at: lastAt });
   };
 
-  const watch = async () => {
+  const watch = async (why) => {
+    note("watch_start", { why });
     abort?.abort();
     abort = new AbortController();
     startedAt = Date.now();
     await device.watchAdvertisements({ signal: abort.signal });
+    note("watch_ready");
   };
 
   const rewatch = async (why) => {
@@ -129,10 +143,11 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
     onRestart({ why, since: lastAt ?? Date.now() });
     if (why === "quiet") quietRestarts += 1;
     try {
-      await watch();
+      await watch(why);
       restarts += 1;
       onStatus(`Listening to ${name}. Signal picked back up ${restarts}×.`);
-    } catch {
+    } catch (err) {
+      note("watch_error", { why, note: String(err?.message ?? err) });
       onStatus("Lost the bike signal. Click anywhere on this page to pick it back up.");
     } finally {
       busy = false;
@@ -146,14 +161,21 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
   const onTimer = () => {
     if (!document.hidden) check("timer");
   };
-  const onFocus = () => check("focus");
+  const onFocus = () => {
+    note("focus");
+    check("focus");
+  };
+  const onBlur = () => note("blur");
+  const onVisibility = () => note(document.hidden ? "hidden" : "visible");
   const onClick = () => check("click");
 
   device.addEventListener("advertisementreceived", onAdvert);
-  await watch();
+  await watch("connect");
   onStatus(`Listening to ${name}. Pedal to wake the console. Keep this Chrome window in front.`);
   const timer = setInterval(onTimer, 1000);
   window.addEventListener("focus", onFocus);
+  window.addEventListener("blur", onBlur);
+  document.addEventListener("visibilitychange", onVisibility);
   document.addEventListener("click", onClick);
 
   return {
@@ -165,6 +187,8 @@ export async function watchKeiser(device, { onReading, onStatus, onRestart = () 
     disconnect() {
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
       document.removeEventListener("click", onClick);
       abort?.abort();
       device.removeEventListener("advertisementreceived", onAdvert);

@@ -6,6 +6,7 @@ import { OPENROUTER_URL, openRouterRequest, publicConfig } from "./config.mjs";
 import { recordInTurn, voiceEnv } from "./voice-render.mjs";
 import { renameClass, saveClass, saveRideRecord } from "./rides-store.mjs";
 import { isLocalHost, readBody } from "./request.mjs";
+import { appendSignal } from "./signal-store.mjs";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "public");
 const PORT = Number(process.env.PORT ?? 8888);
@@ -23,6 +24,7 @@ const API = {
   "/api/rides": (body, res) => answerWith(saveClass, body, res),
   "/api/rides/rename": (body, res) => answerWith(renameClass, body, res),
   "/api/history": (body, res) => answerWith(saveRideRecord, body, res),
+  "/api/signal": (body, res) => answerWith(appendSignal, body, res),
   "/api/voice": recordVoice,
   "/api/openrouter": proxyOpenRouter,
 };

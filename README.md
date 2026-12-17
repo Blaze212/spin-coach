@@ -36,6 +36,10 @@ Keep the Chrome window in front during a ride. The ride also records each time t
 
 The page remembers the last bike you picked and connects to it again by itself when the page loads, so you don't have to use the picker every time. **Use a different bike** forgets it and opens the picker. For Chrome to remember the bike after a restart, also turn on "Use the new permissions backend for Web Bluetooth" in `chrome://flags`. Without it you'll see the picker again after each restart. **Simulated bike** fakes a rider for testing without the bike. The byte layout follows Keiser's M Series Direct docs (dev.keiser.com/mseries/direct).
 
+### Raw signal log
+
+While the Keiser is connected, every Bluetooth broadcast the page hears is written to `public/history/signal/<start time>.csv`: the time, signal strength, raw bytes, the cadence, power and gear read from them, and any packet it couldn't read. Listener restarts, window focus changes, heart rate readings, coach lines and the ride's start and finish go in the same file, so gaps can be lined up with what else was going on. Rows are sent to the local server every 5 seconds. The folder is gitignored.
+
 ## Heart rate
 
 The Keiser's own broadcast usually has no heart rate. **Connect heart rate** in the Bike card connects to anything that sends standard Bluetooth heart rate: a Garmin watch with Broadcast Heart Rate turned on, or a chest strap. It runs alongside the bike. When both send heart rate, the watch or strap wins. The Heart rate tile says in small text where the number comes from ("Garmin", the strap's name, "bike" or "simulated"). The tile keeps showing the last heart rate for up to 10 seconds after a monitor goes quiet. The line under the buttons shows the live number too, or says when a monitor is connected but not sending. The ride readings saved each second are stricter: they take the watch or strap's heart rate if it sent one in the last 3 seconds, otherwise the bike's if it did, otherwise none. Readings are only saved while the bike is sending.
@@ -99,5 +103,6 @@ Every ride you build from Spotify is saved to `public/rides/` as soon as it's bu
 - `public/dials.js`: SVG for the dials, the 5-minute graph and the Review chart.
 - `public/heartrate.js`: the Bluetooth heart rate monitor (parsing, reconnecting, simulated HR), and which heart rate to show and save.
 - `public/history.js`: saving finished rides to localStorage, and merging them with the ride files for Review.
+- `public/signal.js` and `signal-store.mjs`: the raw Bluetooth log.
 - `rides-store.mjs`: writing saved classes to `public/rides/` and finished rides to `public/history/`.
 - `public/review.html` and `public/review.js`: the Review page.
