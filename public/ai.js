@@ -43,9 +43,13 @@ export async function generateRide(tracks, opts, auth) {
   return { ...normalizeRide(raw, tracks, "ai", opts.baseGear, opts.intensity), model };
 }
 
+const isUsable = (t) =>
+  Array.isArray(t?.cues) && [t.cadenceMin, t.cadenceMax, t.gearOffsetMin, t.gearOffsetMax].every(Number.isFinite);
+
 export async function writeSongs(tracks, { phases, write, ...opts }, auth) {
   const { raw } = await askCoach(tracks, { ...opts, plan: { phases, write } }, auth);
-  const usable = (raw?.tracks ?? []).filter((t) => write.includes(t.index) && t.phase === phases[t.index]);
+  const songs = Array.isArray(raw?.tracks) ? raw.tracks : [];
+  const usable = songs.filter((t) => isUsable(t) && write.includes(t.index) && t.phase === phases[t.index]);
   const ride = normalizeRide({ tracks: usable }, tracks, "ai", opts.baseGear, opts.intensity);
   return new Map(usable.map((t) => [t.index, ride.tracks[t.index]]));
 }

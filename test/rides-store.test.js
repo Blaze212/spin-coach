@@ -63,6 +63,14 @@ test("renameClass only touches classes on the list", () => {
   assert.throws(() => renameClass({ file, title: " " }, { dir }), /name/);
 });
 
+test("renameClass never damages a class file it can't read", () => {
+  const dir = tempRides();
+  writeFileSync(join(dir, "old.json"), '{ "title": "Old", "tracks": [ typo');
+  assert.throws(() => renameClass({ file: "old.json", title: "New" }, { dir }), /can't be read/);
+  assert.match(readFileSync(join(dir, "old.json"), "utf8"), /typo/);
+  assert.match(readFileSync(join(dir, "index.json"), "utf8"), /"Old"/);
+});
+
 test("updateClass replaces a class in place and keeps its spot in the list", () => {
   const dir = tempRides();
   const { file } = saveClass(rideToFile(fallbackRide(songs), "Mixed ride"), { dir, today: "2026-12-14" });

@@ -46,22 +46,24 @@ function replaceClass(file, dir, change) {
   const index = readJson(join(dir, "index.json")) ?? [];
   const entry = index.find((r) => r.file === file);
   if (!entry) throw new Error("That isn't a saved class.");
-  const saved = change(readJson(join(dir, file)));
-  writeAtomic(join(dir, file), JSON.stringify(saved, null, 1) + "\n");
-  Object.assign(entry, { title: saved.title, minutes: classMinutes(saved) });
+  const old = readJson(join(dir, file));
+  if (!old) throw new Error("That class file can't be read.");
+  const { ride, ...listed } = change(old);
+  writeAtomic(join(dir, file), JSON.stringify(ride, null, 1) + "\n");
+  Object.assign(entry, listed);
   writeAtomic(join(dir, "index.json"), JSON.stringify(index, null, 2) + "\n");
   return entry;
 }
 
 export function renameClass({ file, title: raw }, { dir = RIDES_DIR } = {}) {
   const title = classTitle(raw);
-  return replaceClass(file, dir, (old) => ({ ...old, title }));
+  return replaceClass(file, dir, (old) => ({ ride: { ...old, title }, title }));
 }
 
 export function updateClass({ file, ride }, { dir = RIDES_DIR } = {}) {
   const title = classTitle(ride?.title);
-  classMinutes(ride);
-  return replaceClass(file, dir, () => ({ ...ride, title }));
+  const minutes = classMinutes(ride);
+  return replaceClass(file, dir, () => ({ ride: { ...ride, title }, title, minutes }));
 }
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);

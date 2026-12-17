@@ -55,7 +55,7 @@ Functions: `planFromRide`, `emptyPlan`, `addSong`, `removeSong`, `moveSong`, `se
 `writeLines(plan, { intensity, all, written })` returns a plan with nothing out of date.
 
 1. Rows that need lines (or every row, with `all`) get a new track. It comes from `written` (AI songs by row index) when there is a usable one, otherwise from the template for that type. `fallbackRide`'s per-song code moves into `templateTrack` so both use it.
-2. Rows that need a new ending, and rows just rewritten, get their heads-up or goodbye from the existing `withHeadsUps` in `callouts.js`. It rewrites every song it's given, so it runs on the whole class and only those rows are copied back. Before that, a kept song loses the lines in its last 60 seconds that say "next" or "coming". A song that used to be last loses every line in its last 60 seconds, because that was its goodbye.
+2. Rows that need a new ending, and rows just rewritten, get their heads-up or goodbye from the existing `withHeadsUps` in `callouts.js`. It rewrites every song it's given, so it runs on the whole class and only those rows are copied back. Before that, a kept song loses the lines in its last 60 seconds that say "next" or "coming". A song that used to be last also loses its goodbye lines there ("great ride", "stretch"). Sprint calls, climb cues and the opening line always stay.
 3. Every other row's track is left exactly as it was.
 4. The summary is rewritten, because the old one describes the old songs.
 

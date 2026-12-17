@@ -1,8 +1,9 @@
-import { withHeadsUps } from "./callouts.js";
+import { OPENER_SEC, withHeadsUps } from "./callouts.js";
 import { PHASES, planSummary, targetsFor, templateTrack } from "./ride.js";
 
 const ENDING_SEC = 60;
 const SAYS_WHATS_NEXT = /\b(next|coming)\b/i;
+const SAYS_GOODBYE = /\b(great (ride|work|job)|well done|last minute|stretch|get off|that's (your|the) ride)\b/i;
 
 let lastId = 0;
 const newId = () => (lastId += 1);
@@ -29,7 +30,8 @@ export function addSong(plan, { uri, name, artist, durationMs }) {
 }
 
 export function removeSong(plan, id) {
-  return { ...plan, rows: plan.rows.filter((r) => r.id !== id) };
+  const rows = plan.rows.filter((r) => r.id !== id);
+  return { ...plan, rows, summary: planSummary(rows.map((r) => r.track), plan.baseGear) };
 }
 
 export function moveSong(plan, id, to) {
@@ -61,8 +63,9 @@ export function previewTrack(row, baseGear, intensity) {
 }
 
 function withoutEnding(track, wasLast) {
-  const from = Math.floor(track.durationMs / 1000) - ENDING_SEC;
-  return { ...track, cues: track.cues.filter((c) => c.atSec < from || !(wasLast || SAYS_WHATS_NEXT.test(c.text))) };
+  const from = Math.max(OPENER_SEC + 1, Math.floor(track.durationMs / 1000) - ENDING_SEC);
+  const isEnding = (text) => SAYS_WHATS_NEXT.test(text) || (wasLast && SAYS_GOODBYE.test(text));
+  return { ...track, cues: track.cues.filter((c) => c.atSec < from || !isEnding(c.text)) };
 }
 
 export function writeLines(plan, { intensity = 2, all = false, written = new Map() } = {}) {
