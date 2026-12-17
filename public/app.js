@@ -2,7 +2,7 @@ import { PHASES, dueCues, fallbackRide, findTrackIndex, formatDuration, keepLast
 import { DEFAULT_MODEL, generateRide } from "./ai.js";
 import * as spotify from "./spotify.js";
 import { DEMO_TRACKS, demoTransport, playRecorded, speak, spotifyTransport, stopSpeaking, voices } from "./coach.js";
-import { cueTexts, recordedFile } from "./voice.js";
+import { cueTexts, recordInBatches, recordedFile } from "./voice.js";
 import { DEFAULT_BASE, clampGear } from "./gears.js";
 import { isFresh, isShowable, pickKeiser, savedKeiser, simulatedBike, watchKeiser } from "./bike.js";
 import { connectHeartRate, heartRateSlot, pickHeartRate, pickHeartRateDevice, savedHeartRateDevice, simulatedHeartRate } from "./heartrate.js";
@@ -246,12 +246,38 @@ async function loadTracks() {
   return shuffle(tracks);
 }
 
+function buildStatus(text, { done = false, pct = null } = {}) {
+  $("build-status").classList.toggle("hidden", !text);
+  $("build-text").textContent = text ?? "";
+  $("build-spinner").classList.toggle("hidden", done);
+  $("build-bar").classList.toggle("hidden", pct == null);
+  $("build-bar").firstElementChild.style.width = `${pct ?? 0}%`;
+}
+
+async function withTimer(text, work) {
+  const started = Date.now();
+  const show = () => buildStatus(`${text} ${Math.round((Date.now() - started) / 1000)} s`);
+  show();
+  const timer = setInterval(show, 1000);
+  try {
+    return await work;
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+async function planRide(tracks, opts, apiKey) {
+  if (!$("use-ai").checked) return fallbackRide(tracks, opts);
+  return withTimer(`AI is planning ${tracks.length} songs and writing the cues. This is the slow part:`, generateRide(tracks, opts, { apiKey, model: $("model").value }));
+}
+
 async function buildRide() {
   showError("gen-error", null);
   $("generate").disabled = true;
   $("generate").textContent = "Building…";
   try {
     stopRide();
+    buildStatus(source() === "demo" ? "Building your ride…" : "Reading your Spotify playlist…");
     const tracks = trimToLength(await loadTracks(), Number($("length").value));
     const opts = {
       style: $("style").value,
@@ -261,10 +287,12 @@ async function buildRide() {
     };
     const key = $("or-key").value.trim();
     if ($("use-ai").checked && !key && !state.openrouterFromEnv) throw new Error("Add an OpenRouter key, or untick AI to use templates.");
-    const ride = $("use-ai").checked ? await generateRide(tracks, opts, { apiKey: key, model: $("model").value }) : fallbackRide(tracks, opts);
+    const ride = await planRide(tracks, opts, key);
+    buildStatus("Your ride is ready.", { done: true });
     useRide(ride);
     if (isSavable(ride)) await storeRide(ride, $("class-name").value);
   } catch (err) {
+    buildStatus(null);
     showError("gen-error", err);
   } finally {
     $("generate").disabled = false;
@@ -308,23 +336,32 @@ function useRide(ride) {
   recordRideVoice(ride);
 }
 
+async function postVoiceLines(texts) {
+  const res = await fetch("/api/voice", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ texts }),
+  });
+  if (!res.ok) throw new Error(await res.text());
+  state.voiceManifest = (await res.json()).manifest;
+}
+
 async function recordRideVoice(ride) {
   if (!state.voiceFromEnv) return;
-  const texts = [TEST_LINE, ...cueTexts([ride])];
-  const missing = texts.filter((t) => !recordedFile(state.voiceManifest, t)).length;
-  if (!missing) return;
-  $("recorded-status").textContent = `Recording ${missing} new cues with ElevenLabs. Until each one is ready, the browser voice reads it.`;
+  const missing = [...new Set([TEST_LINE, ...cueTexts([ride])])].filter((t) => !recordedFile(state.voiceManifest, t));
+  if (!missing.length) return;
+  const showing = () => state.ride === ride;
+  const onProgress = (done, total) => {
+    if (!showing()) return;
+    const pct = Math.round((done / total) * 100);
+    buildStatus(`Your ride is ready. Recording the coach's voice: ${done} of ${total} lines (${pct}%). Start now and the browser voice reads any that aren't done.`, { pct });
+  };
   try {
-    const res = await fetch("/api/voice", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ texts }),
-    });
-    if (!res.ok) throw new Error(await res.text());
-    const { recorded } = await res.json();
+    await recordInBatches(missing, { post: postVoiceLines, onProgress });
     await loadVoiceManifest();
-    if (recorded) $("recorded-status").textContent += ` Just recorded ${recorded} new.`;
+    if (showing()) buildStatus(`Your ride is ready, with ${missing.length} new voice lines recorded.`, { done: true });
   } catch (err) {
+    if (showing()) buildStatus("Your ride is ready. The browser voice will read the lines that didn't record.", { done: true });
     $("recorded-status").textContent = `Couldn't record this ride's cues with ElevenLabs: ${err.message ?? err}`;
   }
 }

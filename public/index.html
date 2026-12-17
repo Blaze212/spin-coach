@@ -15,6 +15,9 @@
         margin: 0 auto;
       }
       main > div { min-width: 0; }
+      @media (min-width: 861px) {
+        body:not(.riding) main > div { align-self: end; position: sticky; bottom: 0; min-height: 100vh; }
+      }
       @media (max-width: 860px) {
         main { grid-template-columns: 1fr; padding: 16px; }
       }
@@ -144,6 +147,11 @@
       ol.timeline ul li { border: 0; padding: 2px 0; }
       ol.timeline ul li.fired { text-decoration: line-through; opacity: 0.6; }
       .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+      .build-status { margin-top: 10px; font-size: 13px; display: grid; gap: 8px; }
+      .build-status p { display: flex; gap: 8px; align-items: center; margin: 0; }
+      .spinner { width: 14px; height: 14px; flex: none; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+      @keyframes spin { to { transform: rotate(1turn); } }
+      @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 4s; } }
       .badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 8px; }
     </style>
   </head>
@@ -274,6 +282,10 @@
             <div class="hint">Without AI, cues come from built-in templates.</div>
           </div>
           <button id="generate" class="primary" style="margin-top: 14px">Build ride</button>
+          <div id="build-status" class="build-status hidden">
+            <p><span id="build-spinner" class="spinner"></span><span id="build-text" role="status"></span></p>
+            <div id="build-bar" class="bar hidden"><div></div></div>
+          </div>
           <div id="gen-error" class="error"></div>
         </section>
 
