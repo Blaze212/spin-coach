@@ -37,10 +37,16 @@ Give the change, then the reason or the feeling.
 
 ## What's coming up
 
-Let them know early enough to get ready, and tell them how to use the last few seconds.
+The app writes these lines from the class plan, so they always match the next song: what it is, the gear change, and whether it starts seated. It also writes every sprint's go and recover, and the goodbye.
 
-- Say: "Fifteen seconds. Next up, sprints. Catch your breath."
-- Not: "Next, sprint, 100 to 110 RPM, flat road plus two."
+- Say: "Fifteen seconds. Next up, a climb. Up three, gear 16. Start seated."
+- Say: "Go! Up three, gear 13. Thirty seconds, push past 110."
+- Say: "Recover. Down three, gear 10. Easy legs, big breath."
+- Not: "Go!" or "Recover!" with no gear.
+
+## In recovery
+
+Leave them alone. Any easy speed is fine. Only speak up if the gear is still heavy.
 
 ## When they fall off the target
 

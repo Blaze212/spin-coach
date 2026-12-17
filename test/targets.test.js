@@ -91,7 +91,7 @@ test("a sprint's work periods use the sprint targets, its recoveries the recover
   assert.deepEqual(work.cadence, sprintSong.cadence);
   assert.equal(targetGearText(work, work.steps, startSec + 5), "12");
   const rest = targetsAt(sprintSong, steps, startSec + workSec + 5, 10);
-  assert.deepEqual(rest.cadence, [75, 85]);
+  assert.deepEqual(rest.cadence, [60, 95]);
   assert.deepEqual(rest.gear, [7, 9]);
   assert.equal(targetGearText(rest, rest.steps, startSec + workSec + 5), "7–9");
   assert.equal(gearDiff(13, rest, rest.steps, startSec + workSec + 5), 4);
@@ -101,7 +101,7 @@ test("a sprint's work periods use the sprint targets, its recoveries the recover
 test("before the first sprint and after the last, the targets are recovery", () => {
   const steps = gearSteps(sprintSong, 10);
   assert.deepEqual(targetsAt(sprintSong, steps, 5, 10).gear, [7, 9]);
-  assert.deepEqual(targetsAt(sprintSong, steps, 235, 10).cadence, [75, 85]);
+  assert.deepEqual(targetsAt(sprintSong, steps, 235, 10).cadence, [60, 95]);
 });
 
 test("a Tabata's ten second rests ease the cadence but keep the gear", () => {
@@ -111,7 +111,7 @@ test("a Tabata's ten second rests ease the cadence but keep the gear", () => {
   assert.deepEqual(work.cadence, [95, 120]);
   assert.equal(targetGearText(work, work.steps, 20), "13");
   const rest = targetsAt(tabata, steps, 37, 10);
-  assert.deepEqual(rest.cadence, [75, 85]);
+  assert.deepEqual(rest.cadence, [60, 95]);
   assert.equal(targetGearText(rest, rest.steps, 37), "13");
   assert.equal(gearDiff(13, rest, rest.steps, 37), 0);
 });
@@ -146,9 +146,9 @@ test("a Tabata's get-ready and finish use full recovery targets, only its rests 
   const tabata = saturday.tracks[10];
   const steps = gearSteps(tabata, 10);
   const before = targetsAt(tabata, steps, 5, 10);
-  assert.deepEqual([before.cadence, before.gear], [[75, 85], [7, 9]]);
+  assert.deepEqual([before.cadence, before.gear], [[60, 95], [7, 9]]);
   const done = targetsAt(tabata, steps, 250, 10);
-  assert.deepEqual([done.cadence, done.gear], [[75, 85], [7, 9]]);
+  assert.deepEqual([done.cadence, done.gear], [[60, 95], [7, 9]]);
   assert.equal(targetGearText(done, done.steps, 250), "7–9");
 });
 

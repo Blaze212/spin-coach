@@ -102,7 +102,7 @@ test("sprint cues call each sprint and each recovery on the interval clock", () 
   const recover = sprint.cues.filter((c) => /^Recover/.test(c.text));
   assert.deepEqual(go.map((c) => c.atSec), starts);
   assert.deepEqual(recover.map((c) => c.atSec), starts.map((s) => s + workSec));
-  assert.equal(go[0].text, "Go! Twenty seconds, push past 110.");
+  assert.equal(go[0].text, "Go! Up three, gear 12. Twenty seconds, push past 110.");
   assert.match(sprint.cues[0].text, /^Sprints\. Twenty seconds hard, forty easy/);
 });
 
@@ -179,7 +179,7 @@ test("normalizeRide fills gaps and rejects bad phases", () => {
   assert.equal(ride.tracks[0].cues[0].text, "Go");
   assert.equal(ride.tracks[0].uri, "a");
   assert.equal(ride.tracks[1].phase, "endurance");
-  assert.deepEqual(ride.tracks[1].cues, []);
+  assert.match(ride.tracks[1].cues[0].text, /gear 15/);
   assert.equal(ride.tracks[3].phase, "endurance");
 });
 
@@ -292,14 +292,8 @@ test("an AI Tabata keeps every Go cue even when a recover cue sits 10 seconds be
   const tabata = { startSec: 15, workSec: 20, restSec: 10, rounds: 8 };
   const track = normalizeRide(aiSprint(tabata, "sprint", cues), [{ ...fourMin, durationMs: 258_000 }], "ai", 10).tracks[0];
   assert.deepEqual(track.intervals, tabata);
-  assert.deepEqual(track.cues.filter((c) => c.text === "Go!").map((c) => c.atSec), [15, 45, 75, 105, 135, 165, 195, 225]);
+  assert.deepEqual(track.cues.filter((c) => /^Go!/.test(c.text)).map((c) => c.atSec), [15, 45, 75, 105, 135, 165, 195, 225]);
   assert.ok(track.cues.every((c, i) => !i || c.atSec - track.cues[i - 1].atSec >= 12));
-});
-
-test("buildPrompt cues only the sprints on short rests and lets sprint songs have one cue per sprint", () => {
-  const [system] = buildPrompt(tracks, {});
-  assert.match(system.content, /rest is under 20 seconds, cue only the sprints/);
-  assert.match(system.content, /one cue per sprint/);
 });
 
 test("a template sprint song too short for a set gets plain sprint wording", () => {
@@ -473,7 +467,7 @@ test("an AI climb keeps the cues that start and end a standing section", () => {
   ];
   const raw = { tracks: [{ index: 0, phase: "climb", cadenceMin: 60, cadenceMax: 75, gearOffsetMin: 5, gearOffsetMax: 8, cues, intervals: null, standing: [{ startSec: 60, endSec: 120 }] }] };
   const track = normalizeRide(raw, [fourMin], "ai", 10).tracks[0];
-  assert.deepEqual(track.cues.map((c) => c.atSec), [2, 60, 120]);
+  assert.deepEqual(track.cues.slice(0, 3).map((c) => c.atSec), [2, 60, 120]);
   assert.deepEqual(gearSteps(track, 10).map((s) => [s.atSec, s.gear]), [[0, 15], [60, 16]]);
 });
 

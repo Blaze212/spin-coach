@@ -36,7 +36,7 @@ test("only an opener or a bump moves the gear target", () => {
 test("every phase has its own opener and heads-up", () => {
   const phases = Object.values(PHASES);
   assert.equal(new Set(phases.map((p) => p.open("G", "R"))).size, phases.length);
-  assert.equal(new Set(phases.map((p) => p.upNext)).size, phases.length);
+  assert.equal(new Set(phases.map((p) => `${p.next} ${p.ready}`)).size, phases.length);
 });
 
 test("nudges name the number to get back to, and rotate so they don't repeat", () => {
@@ -57,7 +57,7 @@ test("buildPrompt puts the voice guide in the system message", () => {
   const [system] = buildPrompt(songs, { voice: "GUIDE TEXT" });
   assert.match(system.content, /GUIDE TEXT/);
   assert.doesNotMatch(system.content, /states the phase, cadence and gear/);
-  assert.match(system.content, /must include the word 'next'/);
+  assert.match(system.content, /Never use the word 'next'/);
 });
 
 test("an AI ride is written with the guide file", async () => {

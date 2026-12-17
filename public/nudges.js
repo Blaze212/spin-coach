@@ -40,12 +40,13 @@ export function targetStatus(reading, track) {
 function gearProblem(reading, track) {
   if (reading.gear == null) return null;
   const [lo, hi] = track.gear;
-  if (reading.gear < lo) return { kind: "gearLow", goal: lo };
+  if (reading.gear < lo && !track.easy) return { kind: "gearLow", goal: lo };
   if (reading.gear > hi + GEAR_HIGH_SLACK) return { kind: "gearHigh", goal: hi };
   return null;
 }
 
 function cadenceProblem(reading, track) {
+  if (track.easy) return null;
   const [lo, hi] = track.cadence;
   if (reading.cadence < lo - CADENCE_LOW_SLACK) return { kind: "cadenceLow", goal: lo };
   if (reading.cadence > hi + CADENCE_HIGH_SLACK) return { kind: "cadenceHigh", goal: hi };

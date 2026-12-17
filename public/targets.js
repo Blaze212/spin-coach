@@ -1,6 +1,6 @@
 import { clampGear, toGears } from "./gears.js";
 import { SHORT_REST_SEC, intervalAt } from "./intervals.js";
-import { PHASES } from "./ride.js";
+import { PHASES } from "./phases.js";
 
 const WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14 };
 const NUM = `(\\d+|${Object.keys(WORDS).join("|")})`;
@@ -46,7 +46,8 @@ export function gearSteps(track, base) {
   const [lo, hi] = track.gear;
   const fit = (g) => Math.min(hi, Math.max(lo, clampGear(g)));
   const steps = [{ atSec: 0, gear: lo }];
-  for (const cue of track.cues ?? []) {
+  const until = track.intervals?.startSec ?? Infinity;
+  for (const cue of (track.cues ?? []).filter((c) => c.atSec < until)) {
     const current = steps.at(-1).gear;
     const next = gearFromCue(cue.text, current, base);
     if (next == null) continue;
@@ -105,14 +106,21 @@ function climbTargets(track, steps, sec) {
   return { cadence, gear: track.gear, steps, period: null, position };
 }
 
+const EASY_CADENCE = [60, 95];
+
+function easyCadence([lo, hi]) {
+  return [Math.min(lo, EASY_CADENCE[0]), Math.max(hi, EASY_CADENCE[1])];
+}
+
 export function targetsAt(track, steps, sec, base) {
   if (Array.isArray(track.standing)) return climbTargets(track, steps, sec);
   const now = track.intervals ? intervalAt(track.intervals, sec) : null;
   const leftMs = now?.phase === "done" ? track.durationMs - sec * 1000 : now?.remaining * 1000;
   const period = now ? { key: `${now.phase}:${now.round}`, leftMs } : null;
+  if (!now && track.phase === "recovery") return { cadence: easyCadence(track.cadence), gear: track.gear, steps, period, easy: true };
   if (!now || now.phase === "work") return { cadence: track.cadence, gear: track.gear, steps, period };
-  const cadence = PHASES.recovery.cadence;
-  if (now.phase === "rest" && track.intervals.restSec < SHORT_REST_SEC) return { cadence, gear: track.gear, steps, period };
+  const cadence = easyCadence(PHASES.recovery.cadence);
+  if (now.phase === "rest" && track.intervals.restSec < SHORT_REST_SEC) return { cadence, gear: track.gear, steps, period, easy: true };
   const gear = toGears(PHASES.recovery.gear, base);
-  return { cadence, gear, steps: [{ atSec: 0, gear: gear[0] }], period };
+  return { cadence, gear, steps: [{ atSec: 0, gear: gear[0] }], period, easy: true };
 }
