@@ -83,3 +83,14 @@ test("writeSongs drops songs the AI wasn't asked for, skipped, or gave another t
   const { written: none } = await writeWith({});
   assert.equal(none.size, 0);
 });
+
+test("writeSongs survives malformed AI output and leaves those songs to the templates", async () => {
+  const bad = [null, "x", { ...seg(1, "tempo"), cues: null }, { ...seg(1, "tempo"), gearOffsetMin: "low" }, { ...seg(2, "climb"), cadenceMax: null }];
+  for (const tracks of [...bad.map((t) => [t]), bad, "nope", { 0: 1 }]) {
+    const { written } = await writeWith({ tracks });
+    assert.equal(written.size, 0, JSON.stringify(tracks));
+  }
+  const { written } = await writeWith({ tracks: [{ ...seg(1, "tempo"), cues: [null, { atSec: "x", text: "No time." }, { atSec: 2, text: "Quick feet. Flat road plus two." }] }] });
+  assert.equal(written.get(1).cues[0].text, "Quick feet. Flat road plus two.");
+  assert.doesNotMatch(JSON.stringify(written.get(1)), /NaN|No time/);
+});

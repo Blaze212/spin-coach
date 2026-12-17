@@ -277,7 +277,7 @@ export function normalizeRide(raw, tracks, source = "ai", baseGear = DEFAULT_BAS
     const intervals = songIntervals(seg, phase, durationSec, source, intensity);
     const standing = songStanding(seg, phase, durationSec, source);
     const cues = (seg?.cues ?? [])
-      .filter((c) => typeof c.text === "string" && c.text.trim())
+      .filter((c) => typeof c?.text === "string" && c.text.trim() && Number.isFinite(c.atSec))
       .map((c) => ({ atSec: Math.round(c.atSec), text: c.text.trim() }));
     const planned = {
       ...track,

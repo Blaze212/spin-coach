@@ -132,13 +132,18 @@ test("a class built from nothing gets a warm up first and a full set of lines", 
 
 test("in any order, saved classes announce the right next song and keep their other lines", () => {
   let seed = 11;
-  const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  const rnd = (n) => {
+    seed = Math.imul(seed, 1103515245) + 12345;
+    return (seed >>> 16) % n;
+  };
+  const acts = [0, 0, 0, 0];
   for (const [file, ride] of savedClasses) {
     for (let r = 0; r < 60; r++) {
       let plan = planFromRide(ride);
       for (let k = 0; k < 1 + rnd(5); k++) {
         const id = ids(plan)[rnd(plan.rows.length)];
         const act = rnd(4);
+        acts[act] += 1;
         if (act === 0 && plan.rows.length > 2) plan = removeSong(plan, id);
         if (act === 1) plan = moveSong(plan, id, rnd(plan.rows.length));
         if (act === 2) plan = setPhase(plan, id, Object.keys(PHASES)[rnd(7)]);
@@ -158,13 +163,44 @@ test("in any order, saved classes announce the right next song and keep their ot
           assert.match(lastLine(row.track), new RegExp(`Next up, ${PHASES[next.phase].next}\\.`), where);
           assert.doesNotMatch(said, /That's your ride/, where);
           const gear = lastLine(row.track).match(/gear (\d+)/);
-          if (gear) assert.equal(Number(gear[1]), gearAt(next, 0, 10), where);
+          if (gear) assert.equal(Number(gear[1]), gearAt(next, 0, ride.baseGear), where);
         } else assert.match(said, /That's your ride/, where);
         const late = row.track.cues.filter((c) => c.atSec > sec - 60).slice(0, -1);
         assert.doesNotMatch(late.map((c) => c.text).join(" "), /\b(next|coming|great ride)\b/i, where);
+        if (!endings.has(row.id)) return;
+        const iv = old.track.intervals;
+        const ending = iv ? Math.min(sec - 27, iv.startSec + iv.rounds * (iv.workSec + iv.restSec) - iv.restSec - 12) : sec - 27;
+        for (const c of old.track.cues.filter((c) => !row.track.cues.some((k) => k.text === c.text && k.atSec === c.atSec))) {
+          assert.ok(c.atSec > ending || /\b(next|coming|stretch)\b/i.test(c.text), `${where} lost "${c.text}" at ${c.atSec}`);
+        }
       });
     }
   }
+  assert.ok(acts.every((n) => n > 50), `every kind of edit is exercised: ${acts}`);
+});
+
+test("a class that ended on a hard song keeps its calls when a song is added after it", () => {
+  for (const phase of ["sprint", "climb"]) {
+    let plan = [song(1), song(2)].reduce(addSong, emptyPlan(10));
+    plan = writeLines(setPhase(plan, plan.rows[1].id, phase));
+    const was = plan.rows[1].track.cues;
+    const now = writeLines(addSong(plan, song(3))).rows[1].track.cues;
+    assert.deepEqual(now.slice(0, -1), was.slice(0, -1), phase);
+    assert.match(now.at(-1).text, /Next up/);
+  }
+});
+
+test("a hand-written goodbye goes when the song isn't last any more, and a short song keeps its opening", () => {
+  const plan = planFromRide(savedClasses.find(([f]) => f.includes("saturday"))[1]);
+  const moved = writeLines(moveSong(plan, ids(plan).at(-1), 5));
+  assert.doesNotMatch(moved.rows[5].track.cues.map((c) => c.text).join(" "), /Great ride|Stretch/);
+  const short = writeLines(addSong(emptyPlan(10), song(1, 50)));
+  assert.equal(writeLines(addSong(short, song(2))).rows[0].track.cues[0].text, short.rows[0].track.cues[0].text);
+});
+
+test("removing a song updates the summary even when no line changes", () => {
+  const plan = planFromRide(savedClasses.find(([f]) => f.includes("saturday"))[1]);
+  assert.match(removeSong(plan, ids(plan)[0]).summary, /^13 songs, 47:/);
 });
 
 test("AI songs are used when their type matches, and templates fill in the rest", () => {
