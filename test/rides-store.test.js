@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fallbackRide, normalizeRide, rideFromFile, rideToFile } from "../public/ride.js";
 import { rideRecord } from "../public/history.js";
-import { renameClass, saveClass, saveRideRecord, slugify } from "../rides-store.mjs";
+import { renameClass, saveClass, saveRideRecord, slugify, updateClass } from "../rides-store.mjs";
 
 const songs = [1, 2, 3, 4, 5].map((n) => ({ uri: `spotify:track:${n}`, name: `Song ${n}`, artist: "A", durationMs: 200_000 + n * 1000 }));
 
@@ -61,6 +61,43 @@ test("renameClass only touches classes on the list", () => {
   for (const file of ["../index.json", "index.json", "nope.json", undefined]) assert.throws(() => renameClass({ file, title: "X" }, { dir }), /saved class/);
   const { file } = saveClass(rideToFile(fallbackRide(songs), "Mixed ride"), { dir });
   assert.throws(() => renameClass({ file, title: " " }, { dir }), /name/);
+});
+
+test("renameClass never damages a class file it can't read", () => {
+  const dir = tempRides();
+  writeFileSync(join(dir, "old.json"), '{ "title": "Old", "tracks": [ typo');
+  assert.throws(() => renameClass({ file: "old.json", title: "New" }, { dir }), /can't be read/);
+  assert.match(readFileSync(join(dir, "old.json"), "utf8"), /typo/);
+  assert.match(readFileSync(join(dir, "index.json"), "utf8"), /"Old"/);
+});
+
+test("updateClass replaces a class in place and keeps its spot in the list", () => {
+  const dir = tempRides();
+  const { file } = saveClass(rideToFile(fallbackRide(songs), "Mixed ride"), { dir, today: "2026-12-14" });
+  saveClass(rideToFile(fallbackRide(songs), "Newer"), { dir, today: "2026-12-15" });
+  const ride = rideToFile(fallbackRide(songs.slice(0, 2)), " Short one ");
+  assert.deepEqual(updateClass({ file, ride }, { dir }), { file, title: "Short one", minutes: 7 });
+  const index = JSON.parse(readFileSync(join(dir, "index.json"), "utf8"));
+  assert.deepEqual(index.map((r) => r.title), ["Newer", "Short one", "Old"]);
+  const saved = JSON.parse(readFileSync(join(dir, file), "utf8"));
+  assert.equal(saved.title, "Short one");
+  assert.equal(saved.tracks.length, 2);
+});
+
+test("updateClass refuses bad input and leaves the old class alone", () => {
+  const dir = tempRides();
+  const ride = rideToFile(fallbackRide(songs), "Mixed ride");
+  const { file } = saveClass(ride, { dir });
+  const before = readFileSync(join(dir, file), "utf8");
+  const listed = readFileSync(join(dir, "index.json"), "utf8");
+  for (const other of ["../index.json", "index.json", "nope.json", undefined]) assert.throws(() => updateClass({ file: other, ride }, { dir }), /saved class/);
+  const demo = rideToFile(fallbackRide(songs.map((s) => ({ ...s, uri: "demo:1" }))), "Demo");
+  assert.throws(() => updateClass({ file, ride: demo }, { dir }), /Spotify/);
+  assert.throws(() => updateClass({ file, ride: { ...ride, tracks: [] } }, { dir }), /no songs/);
+  assert.throws(() => updateClass({ file, ride: { ...ride, title: " " } }, { dir }), /name/);
+  assert.throws(() => updateClass({ file }, { dir }), /name/);
+  assert.equal(readFileSync(join(dir, file), "utf8"), before);
+  assert.equal(readFileSync(join(dir, "index.json"), "utf8"), listed);
 });
 
 test("slugify makes a safe file name", () => {

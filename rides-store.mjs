@@ -22,30 +22,48 @@ function classTitle(raw) {
   return title;
 }
 
+function classMinutes(file) {
+  const { tracks } = rideFromFile(file);
+  if (!tracks.every((t) => t.uri.startsWith("spotify:track:"))) throw new Error("Only Spotify rides can be saved as classes.");
+  return Math.round(totalMs(tracks) / 60000);
+}
+
 export function saveClass(file, { dir = RIDES_DIR, today = new Date().toISOString().slice(0, 10) } = {}) {
   const title = classTitle(file?.title);
-  const ride = rideFromFile({ ...file, title });
-  if (!ride.tracks.every((t) => t.uri.startsWith("spotify:track:"))) throw new Error("Only Spotify rides can be saved as classes.");
+  const minutes = classMinutes(file);
   const base = `${today}-${slugify(title)}`;
   let name = `${base}.json`;
   for (let n = 2; existsSync(join(dir, name)); n++) name = `${base}-${n}.json`;
   writeFileSync(join(dir, name), JSON.stringify({ ...file, title }, null, 1) + "\n");
   const indexFile = join(dir, "index.json");
   const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, "utf8")) : [];
-  const entry = { file: name, title, minutes: Math.round(totalMs(ride.tracks) / 60000) };
+  const entry = { file: name, title, minutes };
   writeFileSync(indexFile, JSON.stringify([entry, ...index], null, 2) + "\n");
+  return entry;
+}
+
+function replaceClass(file, dir, change) {
+  const index = readJson(join(dir, "index.json")) ?? [];
+  const entry = index.find((r) => r.file === file);
+  if (!entry) throw new Error("That isn't a saved class.");
+  const old = readJson(join(dir, file));
+  if (!old) throw new Error("That class file can't be read.");
+  const { ride, ...listed } = change(old);
+  writeAtomic(join(dir, file), JSON.stringify(ride, null, 1) + "\n");
+  Object.assign(entry, listed);
+  writeAtomic(join(dir, "index.json"), JSON.stringify(index, null, 2) + "\n");
   return entry;
 }
 
 export function renameClass({ file, title: raw }, { dir = RIDES_DIR } = {}) {
   const title = classTitle(raw);
-  const index = readJson(join(dir, "index.json")) ?? [];
-  const entry = index.find((r) => r.file === file);
-  if (!entry) throw new Error("That isn't a saved class.");
-  writeAtomic(join(dir, file), JSON.stringify({ ...readJson(join(dir, file)), title }, null, 1) + "\n");
-  entry.title = title;
-  writeAtomic(join(dir, "index.json"), JSON.stringify(index, null, 2) + "\n");
-  return entry;
+  return replaceClass(file, dir, (old) => ({ ride: { ...old, title }, title }));
+}
+
+export function updateClass({ file, ride }, { dir = RIDES_DIR } = {}) {
+  const title = classTitle(ride?.title);
+  const minutes = classMinutes(ride);
+  return replaceClass(file, dir, () => ({ ride: { ...ride, title }, title, minutes }));
 }
 
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -59,7 +77,7 @@ function isRideRecord(rec) {
 
 const indexEntry = (rec) => ({ id: rec.id, file: `${rec.id}.json`, title: rec.title, startedAt: rec.startedAt });
 
-function writeAtomic(file, text) {
+export function writeAtomic(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, text);
   renameSync(tmp, file);
