@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Class Editor</title>
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      main { display: grid; grid-template-columns: minmax(300px, 400px) 1fr; gap: 20px; max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; align-items: start; }
+      main > div { min-width: 0; }
+      @media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 16px; } }
+      section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+      h2 { margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+      label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+      input, select, button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+      input:not([type="checkbox"]), section > button, .row > * { width: 100%; }
+      button { cursor: pointer; font-weight: 600; }
+      button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+      button:disabled { opacity: 0.45; cursor: default; }
+      .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+      .row > .fit { flex: none; width: auto; }
+      .hint { font-size: 12px; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+      .error { color: #ff8b7a; font-size: 13px; margin-top: 8px; white-space: pre-wrap; }
+      .error:empty { display: none; }
+      .hidden { display: none !important; }
+      .status { font-size: 13px; margin-top: 6px; color: var(--good); }
+      .status.stale { color: var(--warn); }
+      .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+      .steps > div { display: flex; flex-direction: column; }
+      @media (max-width: 1080px) { .steps { grid-template-columns: 1fr; } }
+      .steps button { width: 100%; }
+      .steps button + button { margin-top: 8px; }
+      ul.results, ol.plan { list-style: none; margin: 10px 0 0; padding: 0; }
+      ul.results li { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+      .song { flex: 1; min-width: 0; }
+      .song b, .song span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .song span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .strip { display: flex; gap: 3px; height: 36px; align-items: flex-end; }
+      .strip div { border-radius: 4px; min-width: 2px; }
+      ol.plan > li { border-top: 1px solid var(--line); border-left: 3px solid var(--type); padding: 8px 0 8px 10px; }
+      ol.plan > li.above { box-shadow: 0 -2px 0 var(--accent); }
+      ol.plan > li.below { box-shadow: 0 2px 0 var(--accent); }
+      .line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .line .song { flex: 1 1 200px; }
+      .grip { cursor: grab; color: var(--muted); user-select: none; }
+      .icon { width: 34px; padding: 6px 0; }
+      .badge { font-size: 11px; font-weight: 700; border: 1px solid var(--warn); color: var(--warn); border-radius: 99px; padding: 2px 8px; white-space: nowrap; }
+      details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-top: 6px; }
+      details ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+      .empty { color: var(--muted); text-align: center; padding: 40px 0; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Class Editor</h1>
+      <span>Pick the songs, then write and record the coach's lines</span>
+      <nav><a href="/">Ride</a><a href="editor.html" aria-current="page">Edit</a><a href="review.html">Review</a><a href="library.html">Library</a></nav>
+    </header>
+    <main id="page">
+      <div>
+        <section>
+          <h2>1. Class</h2>
+          <label for="saved" style="margin-top: 0">Change a saved class</label>
+          <div class="row" style="margin-top: 0">
+            <select id="saved"></select>
+            <button id="open" class="fit">Open</button>
+          </div>
+          <button id="new" style="margin-top: 8px">Start a new class</button>
+          <label for="title">Class name</label>
+          <input id="title" maxlength="80" />
+          <div id="base" class="hint"></div>
+          <div id="open-error" class="error"></div>
+        </section>
+
+        <section>
+          <h2>2. Add songs</h2>
+          <input id="search" type="search" aria-label="Search your songs" placeholder="Title, artist or album" autocomplete="off" />
+          <div id="library-status" class="hint" role="status"></div>
+          <ul id="results" class="results"></ul>
+          <button id="more" class="hidden">Show more</button>
+          <div class="row">
+            <button id="import">Import library file</button>
+            <button id="refresh">Refresh from Spotify</button>
+          </div>
+          <input id="import-file" type="file" accept=".json,application/json" class="hidden" />
+          <div id="library-error" class="error"></div>
+        </section>
+      </div>
+
+      <div>
+        <section>
+          <div class="steps">
+            <div>
+              <h2>3. Instructions</h2>
+              <button id="write" class="primary">Generate instructions</button>
+              <div id="write-status" class="status" role="status"></div>
+              <label><input type="checkbox" id="all" /> Rewrite every song</label>
+              <label><input type="checkbox" id="use-ai" /> Write with AI</label>
+              <label for="intensity">Intensity of new songs</label>
+              <select id="intensity">
+                <option value="1">Easy</option>
+                <option value="2" selected>Moderate</option>
+                <option value="3">Hard</option>
+              </select>
+              <div id="notes-row">
+                <label for="notes">Notes for the coach</label>
+                <input id="notes" placeholder="e.g. knee is tender" />
+                <div class="hint">AI uses the model and key from the Ride page.</div>
+              </div>
+            </div>
+            <div>
+              <h2>4. Voice</h2>
+              <button id="record">Record voice</button>
+              <div id="record-status" class="status" role="status"></div>
+              <div class="hint">Records only the lines that have no recording yet. Uses ElevenLabs credits.</div>
+            </div>
+            <div>
+              <h2>5. Save</h2>
+              <button id="save-copy" class="primary">Save</button>
+              <button id="save-over">Save over the original</button>
+              <button id="ride">Ride this class</button>
+              <div id="save-status" class="status" role="status"></div>
+            </div>
+          </div>
+          <div id="step-error" class="error"></div>
+        </section>
+
+        <section>
+          <h2>Class plan</h2>
+          <div id="summary" class="hint" style="margin: 0 0 10px"></div>
+          <div id="strip" class="strip"></div>
+          <ol id="plan" class="plan"></ol>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="editor.js"></script>
+  </body>
+</html>
